@@ -1,0 +1,75 @@
+# This workflow will build a C++ project with CMake and run its tests
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-cpp
+
+name: C++
+
+on:
+  push:
+    branches: [ "main", "development" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [ gcc, clang ]
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure (${{ matrix.compiler }})
+      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}++
+
+    - name: Build
+      run: cmake --build build -j
+
+    - name: Test
+      run: ctest --test-dir build --output-on-failure
+
+  examples-smoke:
+    name: Examples smoke test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure and build
+      run: |
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j
+
+    - name: Run server and client examples
+      run: |
+        ./build/examples/tcp-server-example 3232 &
+        timeout 15 bash -c 'until nc -z 127.0.0.1 3232; do sleep 0.5; done'
+        ./build/examples/tcp-client-example 127.0.0.1:3232
+
+  interop:
+    name: jsonrpc4go interop
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.23'
+
+    - name: Configure and build C++ examples
+      run: |
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j
+
+    - name: Build jsonrpc4go tcp server example
+      run: |
+        git clone --depth 1 https://github.com/sunquakes/jsonrpc4go /tmp/jsonrpc4go
+        cd /tmp/jsonrpc4go
+        go build -o /tmp/go-tcp-server ./examples/tcp/server
+
+    - name: Call the Go server from the C++ client
+      run: |
+        /tmp/go-tcp-server &
+        timeout 15 bash -c 'until nc -z 127.0.0.1 3232; do sleep 0.5; done'
+        ./build/examples/tcp-client-example 127.0.0.1:3232

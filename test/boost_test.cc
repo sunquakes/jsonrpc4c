@@ -1,11 +1,12 @@
 #include <gtest/gtest.h>
 #include <boost/describe.hpp>
+#include <boost/json.hpp>
 #include <boost/mp11.hpp>
-#include <boost/json/src.hpp>
 #include <boost/type_traits.hpp>
 #include <boost/utility/string_view.hpp>
 #include <stdexcept>
 #include <string>
+#include <map>
 
 template<class C1, class C2, class R, class... A, std::size_t... I>
 boost::json::value
