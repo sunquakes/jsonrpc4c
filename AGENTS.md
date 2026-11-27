@@ -7,7 +7,8 @@
 
 - 新增、修改或删除任一语言的内容时，必须在另一语言文件中做对应变更。
 - 两份文件的小节保持一一对应（顺序相同）：标题下的简介、🤖 Use as an MCP
-  framework/作为 MCP 框架使用、🧰 Installing/安装、📖 Getting started/快速开始、
+  framework/作为 MCP 框架使用、🌊 Streamable HTTP transport (MCP compatible)/
+  Streamable HTTP 传输（兼容 MCP）、🧰 Installing/安装、📖 Getting started/快速开始、
   ⚔️ Test/测试、🚀 More features/更多特性、📄 License/许可证。
 - 代码块与命令在两份文件中必须逐字节相同，不做翻译。
 - 两份文件顶部的语言链接保持一致：英文文件为 `English | [🇨🇳中文](README_zh.md)`，
@@ -19,7 +20,8 @@ This repository keeps two READMEs: `README.md` (English) and `README_zh.md`
 - Any addition, modification, or removal in one language must be reflected in
   the other file.
 - Keep the sections one-to-one, in the same order: the intro under the title,
-  🤖 Use as an MCP framework/作为 MCP 框架使用, 🧰 Installing/安装,
+  🤖 Use as an MCP framework/作为 MCP 框架使用, 🌊 Streamable HTTP transport
+  (MCP compatible)/Streamable HTTP 传输（兼容 MCP）, 🧰 Installing/安装,
   📖 Getting started/快速开始, ⚔️ Test/测试, 🚀 More features/更多特性,
   📄 License/许可证.
 - Code blocks and commands must be byte-for-byte identical in both files;

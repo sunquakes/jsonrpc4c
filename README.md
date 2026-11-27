@@ -36,6 +36,8 @@ exactly JSON-RPC 2.0 — the same protocol `jsonrpc4c` is built on:
 - **Pluggable transports** — `Transport` is a two-method interface
   (`ReadLine` / `WriteLine`), so the same server runs over sockets, pipes, or
   an in-memory loopback (used by the test suite).
+- **Streamable HTTP** — a single `POST /mcp` endpoint with `Mcp-Session-Id`
+  sessions, served through the jsonrpc4js-style `NewServer` / `NewClient` API.
 - **Protocol support** — `initialize` (version negotiation for `2025-06-18`,
   `2025-03-26`, `2024-11-05`), `notifications/initialized`, `ping`,
   `tools/list`, `tools/call`. Notifications never get a reply; a tool that
@@ -54,6 +56,37 @@ server.Start();
 jsonrpc4c::mcp::Server mcpServer({"my-server", "1.0.0"});
 mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
         std::make_shared<IntRpc>(), "IntRpc"));        // published as tool "IntRpc_Add"
+```
+
+## 🌊 Streamable HTTP transport (MCP compatible)
+
+`StreamableHttpServer` serves everything on a single `POST /mcp` endpoint and
+follows the [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports):
+
+- MCP methods (`initialize`, `ping`, `tools/list`, `tools/call`) run through an
+  embedded `mcp::Server`; plain JSON-RPC calls (`Service/Method` with
+  positional params) run through the `Dispatcher` — both on the same endpoint.
+- `Mcp-Session-Id` sessions: `initialize` issues one, later MCP requests must
+  carry it (unknown sessions get `404`), `DELETE /mcp` ends the session.
+- Notifications are answered with `202`; unary results return `application/json`.
+- The server→client SSE channel (GET) is not offered and answers `405`.
+
+```cpp
+// jsonrpc4js-style API
+auto server = jsonrpc4c::NewServer("streamable-http", 3200);
+server->Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
+server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
+        std::make_shared<IntRpc>(), "IntRpc"));          // MCP tool "IntRpc_Add"
+server->Start(); // serves http://0.0.0.0:3200/mcp — run it on its own thread
+
+auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+int sum = client->Call<int>("Add", 1, 2); // 3
+
+// Full MCP client over the same transport:
+jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
+jsonrpc4c::mcp::Client mcpClient(transport, {"my-client", "1.0.0"});
+mcpClient.Initialize();
+auto result = mcpClient.CallTool("IntRpc_Add", {{"arg0", 1}, {"arg1", 2}});
 ```
 
 ## 🧰 Installing

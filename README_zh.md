@@ -31,6 +31,8 @@ JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprot
   并通过其 stdin / stdout 交换按行分隔的 JSON 消息。
 - **可插拔传输** —— `Transport` 只有两个方法（`ReadLine` / `WriteLine`），同一
   服务端可运行在 socket、管道或内存回环（测试套件即采用此方式）之上。
+- **Streamable HTTP** —— 单一 `POST /mcp` 端点，支持 `Mcp-Session-Id` 会话，
+  通过 jsonrpc4js 风格的 `NewServer` / `NewClient` API 提供服务。
 - **协议支持** —— `initialize`（支持 `2025-06-18`、`2025-03-26`、`2024-11-05`
   版本协商）、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。
   通知（notification）一律不回复；工具抛出异常时会以 `isError` 内容块返回，
@@ -48,6 +50,37 @@ server.Start();
 jsonrpc4c::mcp::Server mcpServer({"my-server", "1.0.0"});
 mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
         std::make_shared<IntRpc>(), "IntRpc"));        // published as tool "IntRpc_Add"
+```
+
+## 🌊 Streamable HTTP 传输（兼容 MCP）
+
+`StreamableHttpServer` 在单一的 `POST /mcp` 端点上提供服务，遵循
+[MCP Streamable HTTP 传输规范](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)：
+
+- MCP 方法（`initialize`、`ping`、`tools/list`、`tools/call`）由内嵌的
+  `mcp::Server` 处理；普通 JSON-RPC 调用（`Service/Method` + 位置参数）由
+  `Dispatcher` 处理 —— 两者共用同一端点。
+- `Mcp-Session-Id` 会话：`initialize` 会签发会话 ID，后续 MCP 请求必须携带
+  （未知会话返回 `404`），`DELETE /mcp` 结束会话。
+- 通知一律返回 `202`；一元请求返回 `application/json`。
+- 不提供服务端到客户端的 SSE 通道（GET），返回 `405`。
+
+```cpp
+// jsonrpc4js-style API
+auto server = jsonrpc4c::NewServer("streamable-http", 3200);
+server->Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
+server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
+        std::make_shared<IntRpc>(), "IntRpc"));          // MCP tool "IntRpc_Add"
+server->Start(); // serves http://0.0.0.0:3200/mcp — run it on its own thread
+
+auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+int sum = client->Call<int>("Add", 1, 2); // 3
+
+// Full MCP client over the same transport:
+jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
+jsonrpc4c::mcp::Client mcpClient(transport, {"my-client", "1.0.0"});
+mcpClient.Initialize();
+auto result = mcpClient.CallTool("IntRpc_Add", {{"arg0", 1}, {"arg1", 2}});
 ```
 
 ## 🧰 安装

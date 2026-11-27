@@ -6,6 +6,7 @@ target_sources(jsonrpc4c_test PUBLIC
         boost_test.cc
         mcp_test.cc
         service_test.cc
+        streamable_http_test.cc
         )
 
 target_link_libraries(jsonrpc4c_test gtest gtest_main jsonrpc4c)
