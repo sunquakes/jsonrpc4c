@@ -1,39 +1,57 @@
+English | [🇨🇳中文](README_zh.md)
+
 # jsonrpc4c
 
-A C++17 client and server implementation of JSON-RPC 2.0 over TCP, plus a
-tools-only [Model Context Protocol (MCP)](https://modelcontextprotocol.io)
-server and client over a newline-delimited stdio transport.
+> A C++17 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation.
+> Supports TCP server/client with a connection pool, and a tools-only
+> [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server and
+> client over a newline-delimited stdio transport.
 
-[English](README.md) · [简体中文](README_zh.md)
+JSON-RPC 2.0 is the wire protocol that powers **[MCP (Model Context
+Protocol)](https://modelcontextprotocol.io/)** — the standard interface between
+LLMs and external tools / data sources. Because `jsonrpc4c` speaks this
+protocol natively, it can serve both as a plain RPC stack and as the foundation
+for building **MCP servers and clients** in C++, letting AI agents call your
+services as first-class tools.
 
-## Features
+## 🤖 Use as an MCP framework
 
-- **JSON-RPC 2.0 over TCP** — socket server/client with a connection pool.
-- **MCP server** — register tools with `AddTool`, serve over any `Transport`
-  (stdio out of the box, so MCP hosts like IDEs can launch it as a child
-  process).
-- **MCP client** — `Initialize` handshake, `ListTools`, `CallTool`.
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io/) standardizes
+how AI assistants discover and invoke external tools. Its message layer is
+exactly JSON-RPC 2.0 — the same protocol `jsonrpc4c` is built on:
+
+- **Expose C++ functions as MCP tools** — register a handler with `AddTool` and
+  it becomes an AI-callable tool advertised through `tools/list`.
+- **Bidirectional role** — act as an MCP server (tools provider) or an MCP
+  client (agent that calls remote tools) with the `mcp::Server` / `mcp::Client`
+  APIs.
+- **stdio transport out of the box** — MCP hosts (IDEs, chat clients) launch
+  the server as a child process and exchange newline-delimited JSON on its
+  stdin / stdout.
+- **Pluggable transports** — `Transport` is a two-method interface
+  (`ReadLine` / `WriteLine`), so the same server runs over sockets, pipes, or
+  an in-memory loopback (used by the test suite).
 - **Protocol support** — `initialize` (version negotiation for `2025-06-18`,
   `2025-03-26`, `2024-11-05`), `notifications/initialized`, `ping`,
   `tools/list`, `tools/call`. Notifications never get a reply; a tool that
   throws is reported as an `isError` content block instead of a protocol
   error.
 
-## Build
+## 🧰 Installing
 
 ```bash
+git clone https://github.com/sunquakes/jsonrpc4c
+cd jsonrpc4c
 cmake -S . -B build
 cmake --build build -j
 ```
 
-Run the tests:
+Boost.JSON / Boost.Describe and GoogleTest are vendored in the repository, so
+no external dependency setup is required.
 
-```bash
-./build/test/jsonrpc4c_test --gtest_filter='Mcp*'
-```
+## 📖 Getting started
 
-## MCP server
-
+- Server
 ```cpp
 #include "jsonrpc4c/mcp-server.h"
 #include "jsonrpc4c/transport.h"
@@ -64,8 +82,7 @@ int main() {
 }
 ```
 
-## MCP client
-
+- Client
 ```cpp
 #include "jsonrpc4c/mcp-client.h"
 #include "jsonrpc4c/transport.h"
@@ -87,18 +104,31 @@ if (!result.isError) {
 }
 ```
 
-## Custom transports
+## ⚔️ Test
 
-`Transport` is a two-method interface — `ReadLine` / `WriteLine` — so the MCP
-layer can run over sockets, pipes, or an in-memory loopback (used by the test
-suite) without changes.
+```bash
+./build/test/jsonrpc4c_test --gtest_filter='Mcp*'
+```
 
-## Requirements
+## 🚀 More features
 
-- CMake >= 3.25, a C++17 compiler
-- Boost.JSON and Boost.Describe (vendored under `include/`)
-- GoogleTest (vendored under `test/googletest`)
+- JSON-RPC over TCP (early-stage API)
+```cpp
+jsonrpc4c::TcpServer server(3232);
+server.Start();
 
-## License
+jsonrpc4c::TcpClient client("127.0.0.1", 3232);
+int params = 1, result = 0;
+client.Call<int>("IntRpc/Add", &params, &result);
+```
 
-Apache-2.0
+- Custom package EOF when the protocol is tcp
+```cpp
+jsonrpc4c::TcpOption option{"\r\n", 1024 * 1024};
+server.SetOption(option); // add before server.Start()
+```
+
+## 📄 License
+
+Source code in `jsonrpc4c` is available under the
+[Apache-2.0 license](LICENSE).

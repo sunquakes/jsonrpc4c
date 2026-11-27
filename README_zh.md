@@ -1,37 +1,51 @@
+[English](README.md) | 🇨🇳中文
+
 # jsonrpc4c
 
-基于 C++17 的 JSON-RPC 2.0 客户端与服务端实现（TCP 传输），并提供仅支持工具
-（tools-only）的 [Model Context Protocol（MCP）](https://modelcontextprotocol.io)
-服务端与客户端，使用按行分隔的 stdio 传输。
+> 基于 C++17 的 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现。
+> 支持带连接池的 TCP 服务端/客户端，以及基于按行分隔 stdio 传输的
+> 仅工具（tools-only）[MCP（Model Context Protocol）](https://modelcontextprotocol.io)
+> 服务端与客户端。
 
-[English](README.md) · [简体中文](README_zh.md)
+JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprotocol.io/)**
+的底层通信协议 —— MCP 是 LLM 与外部工具 / 数据源之间的标准接口。由于
+`jsonrpc4c` 原生支持该协议，它既是一个通用的 RPC 框架，也是在 C++ 中构建
+**MCP 服务端与客户端** 的理想基础，让 AI Agent 能把你的服务当作一等公民的
+工具来调用。
 
-## 特性
+## 🤖 作为 MCP 框架使用
 
-- **TCP 上的 JSON-RPC 2.0** —— 带连接池的 socket 服务端/客户端。
-- **MCP 服务端** —— 通过 `AddTool` 注册工具，可在任意 `Transport` 上服务
-  （内置 stdio，IDE 等 MCP 宿主可将其作为子进程启动）。
-- **MCP 客户端** —— `Initialize` 握手、`ListTools`、`CallTool`。
+[Model Context Protocol (MCP)](https://modelcontextprotocol.io/) 规范了 AI
+助手发现和调用外部工具的方式。它的消息层就是 JSON-RPC 2.0 —— 与 `jsonrpc4c`
+所基于的协议完全相同：
+
+- **将 C++ 函数暴露为 MCP 工具** —— 通过 `AddTool` 注册处理函数，即可成为可被
+  AI 调用的工具，并通过 `tools/list` 对外发布。
+- **双向角色** —— 使用 `mcp::Server` / `mcp::Client` API，既可充当 MCP 服务端
+  （工具提供方），也可充当 MCP 客户端（调用远程工具的 Agent）。
+- **内置 stdio 传输** —— IDE、聊天客户端等 MCP 宿主会将服务端作为子进程启动，
+  并通过其 stdin / stdout 交换按行分隔的 JSON 消息。
+- **可插拔传输** —— `Transport` 只有两个方法（`ReadLine` / `WriteLine`），同一
+  服务端可运行在 socket、管道或内存回环（测试套件即采用此方式）之上。
 - **协议支持** —— `initialize`（支持 `2025-06-18`、`2025-03-26`、`2024-11-05`
   版本协商）、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。
   通知（notification）一律不回复；工具抛出异常时会以 `isError` 内容块返回，
   而不是协议错误。
 
-## 构建
+## 🧰 安装
 
 ```bash
+git clone https://github.com/sunquakes/jsonrpc4c
+cd jsonrpc4c
 cmake -S . -B build
 cmake --build build -j
 ```
 
-运行测试：
+Boost.JSON / Boost.Describe 与 GoogleTest 已随仓库提供，无需额外安装依赖。
 
-```bash
-./build/test/jsonrpc4c_test --gtest_filter='Mcp*'
-```
+## 📖 快速开始
 
-## MCP 服务端
-
+- 服务端
 ```cpp
 #include "jsonrpc4c/mcp-server.h"
 #include "jsonrpc4c/transport.h"
@@ -62,8 +76,7 @@ int main() {
 }
 ```
 
-## MCP 客户端
-
+- 客户端
 ```cpp
 #include "jsonrpc4c/mcp-client.h"
 #include "jsonrpc4c/transport.h"
@@ -85,17 +98,30 @@ if (!result.isError) {
 }
 ```
 
-## 自定义传输
+## ⚔️ 测试
 
-`Transport` 只有两个方法 —— `ReadLine` / `WriteLine` —— 因此 MCP 层无需改动
-即可运行在 socket、管道或内存回环（测试套件即采用此方式）之上。
+```bash
+./build/test/jsonrpc4c_test --gtest_filter='Mcp*'
+```
 
-## 环境要求
+## 🚀 更多特性
 
-- CMake >= 3.25，支持 C++17 的编译器
-- Boost.JSON 与 Boost.Describe（已随仓库提供于 `include/`）
-- GoogleTest（已随仓库提供于 `test/googletest`）
+- TCP 上的 JSON-RPC（早期 API）
+```cpp
+jsonrpc4c::TcpServer server(3232);
+server.Start();
 
-## 许可证
+jsonrpc4c::TcpClient client("127.0.0.1", 3232);
+int params = 1, result = 0;
+client.Call<int>("IntRpc/Add", &params, &result);
+```
 
-Apache-2.0
+- TCP 协议下自定义分包 EOF
+```cpp
+jsonrpc4c::TcpOption option{"\r\n", 1024 * 1024};
+server.SetOption(option); // add before server.Start()
+```
+
+## 📄 许可证
+
+`jsonrpc4c` 源码基于 [Apache-2.0 许可证](LICENSE) 提供。
