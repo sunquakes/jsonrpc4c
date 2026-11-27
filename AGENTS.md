@@ -93,6 +93,22 @@ exact order. Do not stop halfway and do not reorder them:
 Never create or push a release tag before the code is merged to `main`, never
 tag from `development`, and never publish a release manually.
 
+## Pull Requests
+
+Do the work on a temporary branch and clean it up once the pull request is
+merged. Never leave a merged temporary branch behind:
+
+1. Commit on a temporary branch (for example `tmp/<short-slug>`) and open the
+   pull request against `main`.
+2. Merge it with `gh pr merge <number> --merge --delete-branch` so the
+   temporary branch is removed from the remote and the local checkout in one
+   step.
+3. If the branch still exists after the merge, delete it manually:
+   `git push origin --delete <branch>` and `git branch -D <branch>`.
+
+This also applies to temporary branches left behind by earlier merges: remove
+them as soon as you notice them.
+
 ## Commit Messages
 
 Follow `.trae/rules/git-commit-message.md`: Conventional Commits, English
