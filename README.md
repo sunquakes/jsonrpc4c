@@ -108,9 +108,10 @@ no external dependency setup is required.
 
 ## 📖 Getting started
 
-Register a struct once: its methods are immediately callable as JSON-RPC
-(`Service/Method`, positional params) and as MCP tools (`Service_Method`,
-schema generated from the signature).
+Plain JSON-RPC over Streamable HTTP: register a struct once and its methods
+become callable as `Service/Method` with positional params. MCP tool exposure
+is covered in the [Streamable HTTP](#-streamable-http-transport-mcp-compatible)
+and [MCP framework](#-use-as-an-mcp-framework) sections.
 
 - Server
 ```cpp
@@ -124,9 +125,7 @@ JSONRPC4C_REGISTER(IntRpc, (Add, Greet))
 
 int main() {
     auto server = jsonrpc4c::NewServer("streamable-http", 3200);
-    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // JSON-RPC
-    server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
-            std::make_shared<IntRpc>(), "IntRpc"));         // MCP tools
+    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
     server->Start(); // serves http://0.0.0.0:3200/mcp
 }
 ```
@@ -142,26 +141,6 @@ int main() {
     int sum = client->Call(&IntRpc::Add, 1, 6);             // 7
     std::string hi = client->Call(&IntRpc::Greet, "world"); // "Hello, world!"
     std::cout << sum << hi << std::endl;
-}
-```
-
-- MCP client (full handshake, discovery, calls)
-```cpp
-#include <iostream>
-
-#include "jsonrpc4c/jsonrpc4c.h"
-
-int main() {
-    jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
-    jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
-
-    client.Initialize();
-    for (const jsonrpc4c::mcp::Tool &tool: client.ListTools()) {
-        std::cout << tool.name << '\n'; // IntRpc_Add, IntRpc_Greet
-    }
-
-    auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
-    std::cout << jsonrpc4c::mcp::TextContent(result) << '\n'; // "5"
 }
 ```
 

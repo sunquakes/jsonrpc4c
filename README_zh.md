@@ -101,9 +101,9 @@ Boost.JSON / Boost.Describe 与 GoogleTest 已随仓库提供，无需额外安�
 
 ## 📖 快速开始
 
-结构体只需注册一次：其方法立刻可以作为 JSON-RPC 调用
-（`Service/Method`，位置参数），也可以作为 MCP 工具调用
-（`Service_Method`，schema 由方法签名自动生成）。
+基于 Streamable HTTP 的纯 JSON-RPC：结构体只需注册一次，其方法即可按
+`Service/Method`（位置参数）调用。MCP 工具暴露见下文「🌊 Streamable HTTP
+传输（兼容 MCP）」与「🤖 作为 MCP 框架使用」章节。
 
 - 服务端
 ```cpp
@@ -117,9 +117,7 @@ JSONRPC4C_REGISTER(IntRpc, (Add, Greet))
 
 int main() {
     auto server = jsonrpc4c::NewServer("streamable-http", 3200);
-    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // JSON-RPC
-    server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
-            std::make_shared<IntRpc>(), "IntRpc"));         // MCP tools
+    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
     server->Start(); // serves http://0.0.0.0:3200/mcp
 }
 ```
@@ -135,26 +133,6 @@ int main() {
     int sum = client->Call(&IntRpc::Add, 1, 6);             // 7
     std::string hi = client->Call(&IntRpc::Greet, "world"); // "Hello, world!"
     std::cout << sum << hi << std::endl;
-}
-```
-
-- MCP 客户端（完整握手、工具发现与调用）
-```cpp
-#include <iostream>
-
-#include "jsonrpc4c/jsonrpc4c.h"
-
-int main() {
-    jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
-    jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
-
-    client.Initialize();
-    for (const jsonrpc4c::mcp::Tool &tool: client.ListTools()) {
-        std::cout << tool.name << '\n'; // IntRpc_Add, IntRpc_Greet
-    }
-
-    auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
-    std::cout << jsonrpc4c::mcp::TextContent(result) << '\n'; // "5"
 }
 ```
 
