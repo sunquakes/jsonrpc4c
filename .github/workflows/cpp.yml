@@ -16,12 +16,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [ gcc, clang ]
+        compiler: [ g++, clang++ ]
     steps:
     - uses: actions/checkout@v4
 
     - name: Configure (${{ matrix.compiler }})
-      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}++
+      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=${{ matrix.compiler }}
 
     - name: Build
       run: cmake --build build -j
