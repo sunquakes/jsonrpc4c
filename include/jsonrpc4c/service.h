@@ -16,10 +16,12 @@
 #include <vector>
 
 #include "jsonrpc4c/mcp-types.h"
+#include "jsonrpc4c/streamable-http-client.h"
 
 #ifndef JSONRPC4C_REGISTER
 #define JSONRPC4C_REGISTER(C, Members) \
-    BOOST_DESCRIBE_STRUCT(C, (), Members)
+    BOOST_DESCRIBE_STRUCT(C, (), Members) \
+    inline const char *Jsonrpc4cServiceName(const C *) { return #C; }
 #endif
 
 namespace jsonrpc4c {
@@ -293,6 +295,67 @@ namespace jsonrpc4c {
                 return std::nullopt;
             }
             return std::optional<json::value>(HandleSingle(request));
+        }
+    };
+
+    namespace detail {
+        /**
+         * Resolve the registered name of a member function by matching the
+         * descriptor's pointer against the given one (same-type comparison is
+         * well-defined; if constexpr filters out the other descriptors).
+         */
+        template<class C, class PMF>
+        inline std::string MethodNameOf(PMF pointer) {
+            std::string name;
+            using Members = boost::describe::describe_members<C,
+                    boost::describe::mod_public | boost::describe::mod_function>;
+
+            boost::mp11::mp_for_each<Members>([&](auto descriptor) {
+                if constexpr (std::is_same_v<typename std::decay<decltype(descriptor.pointer)>::type, PMF>) {
+                    if (descriptor.pointer == pointer) {
+                        name = descriptor.name;
+                    }
+                }
+            });
+            return name;
+        }
+    }
+
+    /**
+     * Typed JSON-RPC client bound to a service class at construction:
+     *
+     *   auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+     *   int sum = client->Call(&IntRpc::Add, 1, 6);
+     *
+     * Service and method names are resolved from the class registered with
+     * JSONRPC4C_REGISTER, so there are no strings to mistype and argument and
+     * result types are checked at compile time.
+     */
+    template<class C>
+    class TypedClient {
+    private:
+        StreamableHttpClient client_;
+
+        static std::string ResolveServiceName(const std::string &explicitName) {
+            if (!explicitName.empty()) {
+                return explicitName;
+            }
+            return Jsonrpc4cServiceName(static_cast<const C *>(nullptr));
+        }
+
+    public:
+        TypedClient(std::string host, int port, std::string service = std::string())
+            : client_(ResolveServiceName(service), std::move(host), port) {
+        }
+
+        template<class R, class... A, class... Args>
+        R Call(R (C::*pointer)(A...), const Args &... args) {
+            return client_.template Call<R>(detail::MethodNameOf<C>(pointer), args...);
+        }
+
+        template<class R, class... A, class... Args>
+        R Call(R (C::*pointer)(A...) const, const Args &... args) {
+            return client_.template Call<R>(detail::MethodNameOf<C>(pointer), args...);
         }
     };
 }

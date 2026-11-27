@@ -28,6 +28,9 @@ exactly JSON-RPC 2.0 — the same protocol `jsonrpc4c` is built on:
   (`Service/Method`) and, through `AddService`, an MCP tool named
   `Service_Method` with an `inputSchema` generated from the signature
   (parameters are `arg0..argN`; C++ cannot reflect names).
+- **Typed client binding** — `NewClient<IntRpc>(...)` binds the class at
+  construction; `client->Call(&IntRpc::Add, 1, 6)` resolves the wire method
+  name through reflection and checks argument and result types at compile time.
 - **Bidirectional role** — act as an MCP server (tools provider) or an MCP
   client (agent that calls remote tools) with the `mcp::Server` / `mcp::Client`
   APIs.
@@ -81,8 +84,8 @@ server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
         std::make_shared<IntRpc>(), "IntRpc"));          // MCP tool "IntRpc_Add"
 server->Start(); // serves http://0.0.0.0:3200/mcp — run it on its own thread
 
-auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
-int sum = client->Call<int>("Add", 1, 2); // 3
+auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int sum = client->Call(&IntRpc::Add, 1, 2); // 3
 
 // Full MCP client over the same transport:
 jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
@@ -135,9 +138,9 @@ int main() {
 #include "jsonrpc4c/jsonrpc4c.h"
 
 int main() {
-    auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
-    int sum = client->Call<int>("Add", 1, 6);                     // 7
-    std::string hi = client->Call<std::string>("Greet", "world"); // "Hello, world!"
+    auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+    int sum = client->Call(&IntRpc::Add, 1, 6);             // 7
+    std::string hi = client->Call(&IntRpc::Greet, "world"); // "Hello, world!"
     std::cout << sum << hi << std::endl;
 }
 ```
@@ -185,6 +188,12 @@ std::string hi = client.Call<std::string>("IntRpc/Greet", "server");
 ```cpp
 jsonrpc4c::TcpOption option{"\r\n", 1024 * 1024};
 server.SetOption(option); // add before server.Start()
+```
+
+- Dynamic JSON-RPC client (no class binding; method by name, result type explicit)
+```cpp
+auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+int sum = client->Call<int>("Add", 1, 6); // wire method "IntRpc/Add"
 ```
 
 - Low-level MCP: manual tool registration with a hand-written schema (escape

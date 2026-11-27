@@ -6,10 +6,22 @@
 #include <string>
 
 #include "jsonrpc4c/mcp-client.h"
+#include "jsonrpc4c/service.h"
 #include "jsonrpc4c/streamable-http-client.h"
 #include "jsonrpc4c/streamable-http-server.h"
 
 namespace jsonrpc4c {
+    namespace detail {
+        inline void SplitHostPort(const std::string &address, std::string &host, int &port) {
+            std::size_t separator = address.rfind(':');
+            if (separator == std::string::npos || separator == 0 || separator + 1 >= address.size()) {
+                throw std::runtime_error("Address must be host:port, got: " + address);
+            }
+            host = address.substr(0, separator);
+            port = std::stoi(address.substr(separator + 1));
+        }
+    }
+
     /**
      * Factory in the jsonrpc4js / jsonrpc4go style:
      *
@@ -35,13 +47,33 @@ namespace jsonrpc4c {
             throw std::runtime_error("Unsupported protocol: " + protocol);
         }
 
-        std::size_t separator = address.rfind(':');
-        if (separator == std::string::npos || separator == 0 || separator + 1 >= address.size()) {
-            throw std::runtime_error("Address must be host:port, got: " + address);
+        std::string host;
+        int port = 0;
+        detail::SplitHostPort(address, host, port);
+        return std::make_unique<StreamableHttpClient>(service, std::move(host), port);
+    }
+
+    /**
+     * Typed client bound to a registered class — no method-name strings:
+     *
+     *   auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+     *   int sum = client->Call(&IntRpc::Add, 1, 6);
+     *
+     * The service name defaults to the class name recorded by
+     * JSONRPC4C_REGISTER; pass one explicitly to override.
+     */
+    template<class C>
+    std::unique_ptr<TypedClient<C>> NewClient(const std::string &protocol,
+                                              const std::string &address,
+                                              const std::string &service = std::string()) {
+        if (protocol != "streamable-http") {
+            throw std::runtime_error("Unsupported protocol: " + protocol);
         }
-        std::string host = address.substr(0, separator);
-        int port = std::stoi(address.substr(separator + 1));
-        return std::make_unique<StreamableHttpClient>(service, host, port);
+
+        std::string host;
+        int port = 0;
+        detail::SplitHostPort(address, host, port);
+        return std::make_unique<TypedClient<C>>(std::move(host), port, std::move(service));
     }
 }
 

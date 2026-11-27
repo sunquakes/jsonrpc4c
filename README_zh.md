@@ -26,6 +26,9 @@ JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprot
   每个方法自动成为 JSON-RPC 方法（`Service/Method`），并通过 `AddService`
   成为名为 `Service_Method` 的 MCP 工具，`inputSchema` 由方法签名自动生成
   （参数名为 `arg0..argN`，C++ 无法反射参数名）。
+- **类型安全的客户端绑定** —— `NewClient<IntRpc>(...)` 在构造时绑定类；
+  `client->Call(&IntRpc::Add, 1, 6)` 通过反射解析线上方法名，参数与返回类型
+  在编译期检查。
 - **双向角色** —— 使用 `mcp::Server` / `mcp::Client` API，既可充当 MCP 服务端
   （工具提供方），也可充当 MCP 客户端（调用远程工具的 Agent）。
 - **内置 stdio 传输** —— IDE、聊天客户端等 MCP 宿主会将服务端作为子进程启动，
@@ -75,8 +78,8 @@ server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
         std::make_shared<IntRpc>(), "IntRpc"));          // MCP tool "IntRpc_Add"
 server->Start(); // serves http://0.0.0.0:3200/mcp — run it on its own thread
 
-auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
-int sum = client->Call<int>("Add", 1, 2); // 3
+auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int sum = client->Call(&IntRpc::Add, 1, 2); // 3
 
 // Full MCP client over the same transport:
 jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
@@ -128,9 +131,9 @@ int main() {
 #include "jsonrpc4c/jsonrpc4c.h"
 
 int main() {
-    auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
-    int sum = client->Call<int>("Add", 1, 6);                     // 7
-    std::string hi = client->Call<std::string>("Greet", "world"); // "Hello, world!"
+    auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+    int sum = client->Call(&IntRpc::Add, 1, 6);             // 7
+    std::string hi = client->Call(&IntRpc::Greet, "world"); // "Hello, world!"
     std::cout << sum << hi << std::endl;
 }
 ```
@@ -178,6 +181,12 @@ std::string hi = client.Call<std::string>("IntRpc/Greet", "server");
 ```cpp
 jsonrpc4c::TcpOption option{"\r\n", 1024 * 1024};
 server.SetOption(option); // add before server.Start()
+```
+
+- 动态 JSON-RPC 客户端（不绑定类；按名称调用方法，显式指定返回类型）
+```cpp
+auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+int sum = client->Call<int>("Add", 1, 6); // wire method "IntRpc/Add"
 ```
 
 - 底层 MCP：手动注册工具并手写 schema（不需要反射时的替代方式）

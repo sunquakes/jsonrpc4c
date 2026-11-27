@@ -80,6 +80,25 @@ TEST(StreamableHttpTest, RawJsonRpcCall) {
     EXPECT_THROW(client->Call<int>("Missing", 1), std::runtime_error);
 }
 
+TEST(StreamableHttpTest, TypedClientBindsClassAtConstruction) {
+    ServerThread server(19015);
+    server.Server().Register(std::make_shared<HttpRpc>(), "HttpRpc");
+    server.Start();
+
+    auto client = jsonrpc4c::NewClient<HttpRpc>("streamable-http", "127.0.0.1:19015");
+    EXPECT_EQ(client->Call(&HttpRpc::Add, 1, 6), 7);
+    EXPECT_EQ(client->Call(&HttpRpc::Greet, "typed"), "Hello, typed!");
+}
+
+TEST(StreamableHttpTest, TypedClientServiceNameOverride) {
+    ServerThread server(19016);
+    server.Server().Register(std::make_shared<HttpRpc>(), "AliasRpc");
+    server.Start();
+
+    auto client = jsonrpc4c::NewClient<HttpRpc>("streamable-http", "127.0.0.1:19016", "AliasRpc");
+    EXPECT_EQ(client->Call(&HttpRpc::Add, 2, 3), 5);
+}
+
 TEST(StreamableHttpTest, McpHandshakeAndTools) {
     ServerThread server(19011);
     server.Server().AddService(std::make_shared<jsonrpc4c::Service<ToolRpc>>(
