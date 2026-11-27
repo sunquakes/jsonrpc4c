@@ -96,56 +96,60 @@ Boost.JSON / Boost.Describe 与 GoogleTest 已随仓库提供，无需额外安�
 
 ## 📖 快速开始
 
+结构体只需注册一次：其方法立刻可以作为 JSON-RPC 调用
+（`Service/Method`，位置参数），也可以作为 MCP 工具调用
+（`Service_Method`，schema 由方法签名自动生成）。
+
 - 服务端
 ```cpp
-#include "jsonrpc4c/mcp-server.h"
-#include "jsonrpc4c/transport.h"
+#include "jsonrpc4c/jsonrpc4c.h"
 
-using namespace jsonrpc4c;
+struct IntRpc {
+    int Add(int a, int b) { return a + b; }
+    std::string Greet(const std::string &who) { return "Hello, " + who + "!"; }
+};
+JSONRPC4C_REGISTER(IntRpc, (Add, Greet))
 
 int main() {
-    mcp::Server server({"my-server", "1.0.0"});
-
-    mcp::Tool add;
-    add.name = "add";
-    add.description = "Add two integers";
-    add.inputSchema = boost::json::object{
-            {"type", "object"},
-            {"properties", boost::json::object{
-                    {"a", boost::json::object{{"type", "integer"}}},
-                    {"b", boost::json::object{{"type", "integer"}}},
-            }},
-            {"required", boost::json::array{"a", "b"}},
-    };
-    server.AddTool(add, [](const boost::json::object &args) {
-        long long sum = args.at("a").as_int64() + args.at("b").as_int64();
-        return mcp::ToolResult::Text(std::to_string(sum));
-    });
-
-    StdioTransport transport; // stdin/stdout, one JSON message per line
-    server.Run(transport);    // serves until the host closes the pipe
+    auto server = jsonrpc4c::NewServer("streamable-http", 3200);
+    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // JSON-RPC
+    server->AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
+            std::make_shared<IntRpc>(), "IntRpc"));         // MCP tools
+    server->Start(); // serves http://0.0.0.0:3200/mcp
 }
 ```
 
 - 客户端
 ```cpp
-#include "jsonrpc4c/mcp-client.h"
-#include "jsonrpc4c/transport.h"
+#include <iostream>
 
-using namespace jsonrpc4c;
+#include "jsonrpc4c/jsonrpc4c.h"
 
-StdioTransport transport; // or any Transport implementation
-mcp::Client client(transport, {"my-client", "1.0.0"});
-
-client.Initialize();
-
-for (const mcp::Tool &tool: client.ListTools()) {
-    std::cout << tool.name << ": " << tool.description << '\n';
+int main() {
+    auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+    int sum = client->Call<int>("Add", 1, 6);                     // 7
+    std::string hi = client->Call<std::string>("Greet", "world"); // "Hello, world!"
+    std::cout << sum << hi << std::endl;
 }
+```
 
-mcp::ToolResult result = client.CallTool("add", {{"a", 2}, {"b", 3}});
-if (!result.isError) {
-    std::cout << mcp::TextContent(result) << '\n'; // "5"
+- MCP 客户端（完整握手、工具发现与调用）
+```cpp
+#include <iostream>
+
+#include "jsonrpc4c/jsonrpc4c.h"
+
+int main() {
+    jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
+    jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
+
+    client.Initialize();
+    for (const jsonrpc4c::mcp::Tool &tool: client.ListTools()) {
+        std::cout << tool.name << '\n'; // IntRpc_Add, IntRpc_Greet
+    }
+
+    auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
+    std::cout << jsonrpc4c::mcp::TextContent(result) << '\n'; // "5"
 }
 ```
 
@@ -172,6 +176,35 @@ std::string hi = client.Call<std::string>("IntRpc/Greet", "server");
 ```cpp
 jsonrpc4c::TcpOption option{"\r\n", 1024 * 1024};
 server.SetOption(option); // add before server.Start()
+```
+
+- 底层 MCP：手动注册工具并手写 schema（不需要反射时的替代方式）
+```cpp
+#include "jsonrpc4c/mcp-server.h"
+#include "jsonrpc4c/transport.h"
+
+using namespace jsonrpc4c;
+
+mcp::Server server({"my-server", "1.0.0"});
+
+mcp::Tool add;
+add.name = "add";
+add.description = "Add two integers";
+add.inputSchema = boost::json::object{
+        {"type", "object"},
+        {"properties", boost::json::object{
+                {"a", boost::json::object{{"type", "integer"}}},
+                {"b", boost::json::object{{"type", "integer"}}},
+        }},
+        {"required", boost::json::array{"a", "b"}},
+};
+server.AddTool(add, [](const boost::json::object &args) {
+    long long sum = args.at("a").as_int64() + args.at("b").as_int64();
+    return mcp::ToolResult::Text(std::to_string(sum));
+});
+
+StdioTransport transport; // stdin/stdout, one JSON message per line
+server.Run(transport);    // serves until the host closes the pipe
 ```
 
 ## 📄 许可证

@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "jsonrpc4c/mcp-client.h"
 #include "jsonrpc4c/streamable-http-client.h"
 #include "jsonrpc4c/streamable-http-server.h"
 
