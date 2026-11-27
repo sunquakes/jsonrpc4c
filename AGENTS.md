@@ -2,25 +2,26 @@
 
 ## README 双语一致性 / Bilingual README Consistency
 
-`README.md` 包含中英文两个部分（`## Features` 等英文章节与 `## 中文` 下的对应章节）。
-任何对 README 的修改都必须同时保持中英文一致：
+本仓库有两份 README：`README.md`（英文）与 `README_zh.md`（中文）。任何对其中
+一份的修改都必须同步到另一份，保持一致：
 
-- 新增、修改或删除任一语言的内容时，必须在另一语言中做对应变更。
-- 中英文小节保持一一对应：Features/特性、Build/构建、MCP server/MCP 服务端、
+- 新增、修改或删除任一语言的内容时，必须在另一语言文件中做对应变更。
+- 两份文件的小节保持一一对应：Features/特性、Build/构建、MCP server/MCP 服务端、
   MCP client/MCP 客户端、Custom transports/自定义传输、Requirements/环境要求、
   License/许可证。
-- 代码块与命令在两种语言中必须逐字节相同，不做翻译。
-- 顶部语言链接（`[English](#jsonrpc4c) · [简体中文](#中文)`）与小节锚点保持有效。
+- 代码块与命令在两份文件中必须逐字节相同，不做翻译。
+- 两份文件顶部的语言链接保持一致：
+  `[English](README.md) · [简体中文](README_zh.md)`。
 
-`README.md` contains parallel English and Chinese sections. Every change to the
-README must keep both languages in sync:
+This repository keeps two READMEs: `README.md` (English) and `README_zh.md`
+(Chinese). Any change to one must be mirrored in the other:
 
-- Any addition, modification, or removal in one language must be mirrored in the
-  other.
+- Any addition, modification, or removal in one language must be reflected in
+  the other file.
 - Keep the sections one-to-one: Features/特性, Build/构建, MCP server/MCP 服务端,
   MCP client/MCP 客户端, Custom transports/自定义传输, Requirements/环境要求,
   License/许可证.
-- Code blocks and commands must be byte-for-byte identical in both languages;
+- Code blocks and commands must be byte-for-byte identical in both files;
   never translate them.
-- Keep the language links at the top (`[English](#jsonrpc4c) · [简体中文](#中文)`)
-  and all section anchors valid.
+- Both files carry the same language links at the top:
+  `[English](README.md) · [简体中文](README_zh.md)`.
