@@ -33,6 +33,9 @@ After adding or changing C++ code, always verify with the full pipeline:
 4. Keep the code C++17-only (see `CMAKE_CXX_STANDARD`); do not introduce
    dependencies outside the vendored `include/boost` tree.
 
+The same commands are wired as VS Code tasks in `.vscode/tasks.json`
+(`Configure`, `Build`, `Test`, `Run Examples`, `Clean`).
+
 ## Versioning
 
 Determine the next version from the latest released tag before preparing a

@@ -150,7 +150,7 @@ auto [sum, err] = client.Call<int>("Add", 1, 6);
 ```
 
 ## 🗺️ Roadmap
-See [TASKS.md](TASKS.md) for the porting plan against jsonrpc4go (HTTP transport, service discovery, rpcgen-style typed clients).
+`jsonrpc4c` currently mirrors the TCP transport of jsonrpc4go. HTTP transport, service discovery and an rpcgen-style typed client generator are not ported yet.
 
 ## 📄 License
 Source code in `jsonrpc4c` is available under the [Apache-2.0 license](/LICENSE).

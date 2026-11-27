@@ -149,7 +149,7 @@ auto [sum, err] = client.Call<int>("Add", 1, 6);
 ```
 
 ## 🗺️ 路线图
-对照 jsonrpc4go 的移植计划（HTTP 传输、服务注册发现、rpcgen 式类型安全客户端）见 [TASKS.md](TASKS.md)。
+`jsonrpc4c` 目前对齐 jsonrpc4go 的 TCP 传输；HTTP 传输、服务注册发现与 rpcgen 式类型安全客户端尚未移植。
 
 ## 📄 许可证
 `jsonrpc4c` 源码基于 [Apache-2.0 许可证](/LICENSE) 开源。

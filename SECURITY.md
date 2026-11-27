@@ -21,7 +21,7 @@ Our team will acknowledge receipt of your report within 48 hours and provide upd
 When using jsonrpc4c, consider the following security measures:
 - Validate and sanitize all inputs before passing them to RPC methods
 - Implement proper authentication and authorization mechanisms
-- Use TLS by fronting the TCP server with a secure proxy until native TLS lands (see TASKS.md)
+- Use TLS by fronting the TCP server with a secure proxy until native TLS lands
 - Apply rate limiting (`Server::SetRateLimit`) to prevent abuse
 - Keep `TcpOption::packageMaxLength` bounded to limit memory per connection
 - Regularly update to the latest version to receive security patches
