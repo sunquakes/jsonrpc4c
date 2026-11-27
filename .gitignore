@@ -1,4 +1,10 @@
 cmake-build-debug
+build/
 main.dSYM
 .DS_Store
 .idea
+
+# Track only the shared VS Code build/test tasks.
+!.vscode/
+.vscode/*
+!.vscode/tasks.json

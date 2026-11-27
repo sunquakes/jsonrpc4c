@@ -1,9 +1,10 @@
+#include <cstring>
 #include <iostream>
 #include <sys/types.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
 #include <arpa/inet.h>
-#include <string.h>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,49 +20,62 @@ TcpServer::TcpServer(int port) {
 }
 
 TcpServer::~TcpServer() {
-    // Close the server socket
+    Stop();
+}
+
+void TcpServer::Stop() {
     isClosed_ = true;
 
-    // Signal all client handlers to stop gracefully
     {
-        std::lock_guard<std::mutex> lock(mtx_);
+        std::lock_guard<std::mutex> lock(clientMtx_);
+        if (serverSocket >= 0) {
+            shutdown(serverSocket, SHUT_RDWR);
+            close(serverSocket);
+            serverSocket = -1;
+        }
+        // Signal all client handlers to stop gracefully.
         for (int clientSocket: connectedClientSet_) {
-            shutdown(clientSocket, SHUT_RDWR); // Send a shutdown signal to the client
+            shutdown(clientSocket, SHUT_RDWR);
         }
     }
 
-    // Wait for all client threads to finish and join them
-    for (std::thread &clientThread : clientThreads_) {
-        if (clientThread.joinable()) {
-            clientThread.join();
+    // Join handler threads; the accept loop may still add one more thread,
+    // so drain the vector until it stays empty.
+    while (true) {
+        std::vector<std::thread> toJoin;
+        {
+            std::lock_guard<std::mutex> lock(threadMtx_);
+            toJoin.swap(clientThreads_);
+        }
+        if (toJoin.empty()) {
+            break;
+        }
+        for (std::thread& clientThread: toJoin) {
+            if (clientThread.joinable()) {
+                clientThread.join();
+            }
         }
     }
 
-    // Close the server socket
-    {
-        std::lock_guard<std::mutex> lock(mtx_);
-        for (int clientSocket: connectedClientSet_) {
-            close(clientSocket);
-        }
-        connectedClientSet_.clear();
+    std::lock_guard<std::mutex> lock(clientMtx_);
+    for (int clientSocket: connectedClientSet_) {
+        close(clientSocket);
     }
-
-    close(serverSocket);
-
-    std::cout << "close server0" << std::endl;
-    std::cout << "close server1" << std::endl;
+    connectedClientSet_.clear();
 }
 
 void TcpServer::Start() {
     // Create the server socket
-    int serverSocket = socket(AF_INET, SOCK_STREAM, 0);
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        throw std::runtime_error("failed to create the server socket");
+    }
 
     // Set SO_REUSEADDR option to allow reusing the local address (port)
     int optval = 1;
-    setsockopt(serverSocket, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval));
 
-    this->serverSocket = serverSocket;
-
+    this->serverSocket = fd;
     isClosed_ = false;
 
     // Bind the server socket to a specific address and port
@@ -70,92 +84,127 @@ void TcpServer::Start() {
     serverAddress.sin_addr.s_addr = INADDR_ANY; // Accept connections on any available network interface
     serverAddress.sin_port = htons(port);
 
-    bind(serverSocket, (struct sockaddr *) &serverAddress, sizeof(serverAddress));
+    if (bind(fd, (struct sockaddr*) &serverAddress, sizeof(serverAddress)) < 0) {
+        close(fd);
+        serverSocket = -1;
+        throw std::runtime_error("failed to bind port " + std::to_string(port) + ": " + std::strerror(errno));
+    }
+
+    // Resolve the OS-assigned port when the caller asked for port 0.
+    if (port == 0) {
+        socklen_t len = sizeof(serverAddress);
+        if (getsockname(fd, (struct sockaddr*) &serverAddress, &len) == 0) {
+            port = ntohs(serverAddress.sin_port);
+        }
+    }
 
     // Listen for incoming connections
-    listen(serverSocket, 100); // Maximum 5 pending connections
+    if (listen(fd, 100) < 0) {
+        close(fd);
+        serverSocket = -1;
+        throw std::runtime_error("failed to listen: " + std::string(std::strerror(errno)));
+    }
+
+    std::cout << "Listening tcp://0.0.0.0:" << port << std::endl;
 
     while (!isClosed_) {
         // Accept client connections
         struct sockaddr_in clientAddress{};
         socklen_t clientAddressLength = sizeof(clientAddress);
-
-        std::cout << "Waiting accept client" << std::endl;
-        int clientSocket = accept(serverSocket, (struct sockaddr *) &clientAddress, &clientAddressLength);
+        int clientSocket = accept(fd, (struct sockaddr*) &clientAddress, &clientAddressLength);
         if (isClosed_) {
+            if (clientSocket >= 0) {
+                close(clientSocket);
+            }
             break;
         }
-        // Spawn a new thread to handle the client communication
-        std::thread clientThread(&TcpServer::Handler, this, clientSocket);
-        clientThreads_.emplace_back(std::move(clientThread));
-        // clientThreads_.emplace_back(&TcpServer::Handler, this, clientSocket);
+        if (clientSocket < 0) {
+            continue;
+        }
+        // Bound recv so Stop() can release handler threads promptly.
+        timeval rcvTimeout{0, 500 * 1000};
+        setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &rcvTimeout, sizeof(rcvTimeout));
 
-        // std::thread clientThread(&TcpServer::Handler, this, clientSocket);
-        // clientThread.detach();
+        // Spawn a new thread to handle the client communication.
+        std::lock_guard<std::mutex> lock(threadMtx_);
+        if (isClosed_) {
+            close(clientSocket);
+            break;
+        }
+        clientThreads_.emplace_back(&TcpServer::HandleConn, this, clientSocket);
     }
 }
 
 /**
- * Handler the client socket.
+ * Handle one client connection: read EOF-delimited packages, dispatch
+ * each through Server::Handler and write the response back with the same
+ * delimiter, mirroring TcpServer.handleFunc in jsonrpc4go.
  * @param clientSocket
  */
-void TcpServer::Handler(int clientSocket) {
-    std::atomic<bool> isClientClosed;
+void TcpServer::HandleConn(int clientSocket) {
     std::cout << "The client connected" << std::endl;
-    std::cout << std::to_string(isClosed_) << std::endl;
-
-    char buf[4096];
-    std::vector<char> eofb;
-    eofb.assign(option_.packageEof.begin(), option_.packageEof.end());
-    int eofl = eofb.size();
 
     {
-        std::lock_guard<std::mutex> lock(mtx_);
-        // Insert the client to the set.
+        std::lock_guard<std::mutex> lock(clientMtx_);
         connectedClientSet_.insert(clientSocket);
-        std::cout << "======" << std::endl;
     }
 
-    while (!isClosed_ && !isClientClosed) {
-        std::vector<char> data;
-        while (true) {
-            // clear buffer
-            memset(buf, 0, 4096);
+    const std::string& eofb = option_.packageEof;
+    long maxLength = option_.packageMaxLength > 0 ? option_.packageMaxLength : 1024 * 1024 * 2;
+    bool eofInvalid = eofb.empty();
+    if (eofInvalid) {
+        std::cerr << "package eof is empty" << std::endl;
+    }
 
-            // wait for a message
-            int bytesRecv = recv(clientSocket, buf, option_.packageMaxLength, 0);
-            if (bytesRecv == -1) {
-                std::cerr << "There was a connection issue." << std::endl;
+    char buf[32 * 1024];
+    while (!isClosed_ && !eofInvalid) {
+        std::string data;
+        bool connClosed = false;
+        while (true) {
+            ssize_t bytesRecv = recv(clientSocket, buf, sizeof(buf), 0);
+            if (bytesRecv < 0) {
+                if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    // Receive timeout: loop back to re-check isClosed_.
+                    if (isClosed_) {
+                        connClosed = true;
+                        break;
+                    }
+                    continue;
+                }
+                connClosed = true;
                 break;
             }
             if (bytesRecv == 0) {
-                std::cout << "The client disconnected" << std::endl;
-                isClientClosed = true;
+                connClosed = true;
                 break;
             }
-            // Check if it's the shutdown signal
-//            if (bytesRecv == shutdownSignal.size() && memcmp(buf, shutdownSignal.data(), bytesRecv) == 0) {
-//                std::cout << "Received a shutdown signal. Closing the client gracefully." << std::endl;
-//                isClientClosed = true;
-//                break;
-//            }
-
-            std::copy(buf, buf + bytesRecv, std::back_inserter(data));
-            std::vector<char> last(data.end() - eofl, data.end());
-            if (last == eofb) {
+            data.append(buf, static_cast<size_t>(bytesRecv));
+            if (data.size() >= eofb.size() &&
+                data.compare(data.size() - eofb.size(), eofb.size(), eofb) == 0) {
+                break;
+            }
+            if (static_cast<long>(data.size()) > maxLength) {
+                std::cerr << "package exceeds max length" << std::endl;
+                connClosed = true;
                 break;
             }
         }
-        std::string reqData(data.begin(), data.end());
-        std::cout << "Received: " << reqData << std::endl;
+        if (connClosed) {
+            break;
+        }
+
+        std::string reqData = data.substr(0, data.size() - eofb.size());
+        std::string resData = Server::Handler(reqData);
+        resData += eofb;
+        if (send(clientSocket, resData.data(), resData.size(), 0) < 0) {
+            break;
+        }
     }
 
     {
-        std::lock_guard<std::mutex> lock(mtx_);
-        // close socket
+        std::lock_guard<std::mutex> lock(clientMtx_);
         close(clientSocket);
-        // Erase the client from the set.
         connectedClientSet_.erase(clientSocket);
     }
-    std::cout << "------" << std::endl;
+    std::cout << "The client disconnected" << std::endl;
 }

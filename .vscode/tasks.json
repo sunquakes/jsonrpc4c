@@ -1,0 +1,126 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Configure",
+      "detail": "cmake -S . -B build",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "-S",
+        ".",
+        "-B",
+        "build"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Build",
+      "detail": "cmake --build build -j",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "--build",
+        "build",
+        "-j"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "Configure"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc"
+      ]
+    },
+    {
+      "label": "Test",
+      "detail": "ctest --test-dir build --output-on-failure",
+      "type": "shell",
+      "command": "ctest",
+      "args": [
+        "--test-dir",
+        "build",
+        "--output-on-failure"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "Build"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Server Example",
+      "detail": "Start the TCP server example",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/examples/tcp-server-example",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "Build"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Client Example",
+      "detail": "Run the TCP client example against a running server",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/examples/tcp-client-example",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "Build"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Examples",
+      "detail": "Start the server, run the client, then stop the server",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "./build/examples/tcp-server-example & pid=$!; sleep 0.5; ./build/examples/tcp-client-example; code=$?; kill $pid 2>/dev/null; wait $pid 2>/dev/null; exit $code"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": [
+        "Build"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Clean",
+      "detail": "Remove the build directory",
+      "type": "shell",
+      "command": "cmake",
+      "args": [
+        "-E",
+        "remove_directory",
+        "build"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

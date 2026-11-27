@@ -7,3 +7,6 @@ target_sources(jsonrpc4c_test PUBLIC
         )
 
 target_link_libraries(jsonrpc4c_test gtest gtest_main jsonrpc4c)
+
+include(GoogleTest)
+gtest_discover_tests(jsonrpc4c_test)

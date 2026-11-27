@@ -1,178 +1,238 @@
+#include <cerrno>
+#include <cstring>
 #include <iostream>
-#include <unistd.h>
+#include <poll.h>
+#include <fcntl.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
-#include <sstream>
-#include <string>
-#include <vector>
+#include <unistd.h>
 
 #include "jsonrpc4c/tcp-client-pool.h"
-#include "jsonrpc4c/properties.h"
-#include "jsonrpc4c/string.h"
 
 using namespace jsonrpc4c;
 
 const int DEFAULT_PORT = 80;
+const int CONNECT_TIMEOUT_MS = 3000;
+const int BORROW_TIMEOUT_MS = 5000;
 
 /**
- * Initialize tcp client pool through an address string;
- * @param address: The format is 'ip:port', if there are multiple servers, use ',' to separate them.
+ * Parse an address string into the server list.
+ * @param address: the format is 'ip:port', if there are multiple servers, use ',' to separate them.
  */
-TcpClientPool::TcpClientPool(std::string address) {
-    std::vector<std::string> addressVector = split(address, ',');
-    for (const auto &addr: addressVector) {
-        std::vector<std::string> addrVector = split(addr, ',');
-        std::string ip;
-        int port;
-        ip = addrVector[0];
-        if (addrVector.size() > 1) {
-            port = std::stoi(addrVector[1]);
-        } else {
-            port = DEFAULT_PORT;
+static std::vector<TcpAddress> ParseAddresses(const std::string& address) {
+    std::vector<TcpAddress> result;
+    for (const auto& addr: split(address, ',')) {
+        if (addr.empty()) {
+            continue;
         }
-        addressVector_.push_back(TcpAddress{ip, port});
+        std::vector<std::string> parts = split(addr, ':');
+        std::string ip = parts[0];
+        int port = parts.size() > 1 ? std::stoi(parts[1]) : DEFAULT_PORT;
+        result.push_back(TcpAddress{ip, port});
     }
+    return result;
+}
 
+TcpClientPool::TcpClientPool(std::string address) {
+    addressVector_ = ParseAddresses(address);
     Init();
 }
 
-/**
- * Initialize tcp client pool through an address string with PoolOption;
- * @param address: The format is 'ip:port', if there are multiple servers, use ',' to separate them.
- * @param option
- */
 TcpClientPool::TcpClientPool(std::string address, PoolOption option) : TcpClientPool(address) {
-    SetOption(option);
+    option_ = option;
 }
 
-/**
- * Initialize tcp client pool through a ip and a port, it can only communicate with one server;
- * @param ip
- * @param port
- */
 TcpClientPool::TcpClientPool(std::string ip, int port) {
-    // Server address and port
-    std::string serverAddress = ip; // Replace with your server's IP address
-    int serverPort = port; // Replace with your server's port
-    addressVector_.push_back(TcpAddress{ip, serverPort});
-
+    addressVector_.push_back(TcpAddress{ip, port});
     Init();
 }
 
-/**
- * Initialize tcp client pool through a ip and a port with PoolOption, it can only communicate with one server;
- * @param ip
- * @param port
- * @param option
- */
 TcpClientPool::TcpClientPool(std::string ip, int port, PoolOption option) : TcpClientPool(ip, port) {
-    SetOption(option);
+    option_ = option;
+}
+
+TcpClientPool::~TcpClientPool() {
+    std::lock_guard<std::mutex> lock(mtx_);
+    for (int conn: conns_) {
+        close(conn);
+    }
+    conns_.clear();
 }
 
 /**
- * Init the tcp connection pool.
+ * Init the tcp connection pool: warm up minIdle connections.
  */
 void TcpClientPool::Init() {
+    if (option_.maxActive <= 0) {
+        option_.maxActive = 5;
+    }
+    if (option_.minIdle < 0) {
+        option_.minIdle = 0;
+    }
+    if (option_.minIdle > option_.maxActive) {
+        option_.minIdle = option_.maxActive;
+    }
     for (int i = 0; i < option_.minIdle; i++) {
-        int conn = Create();
-        activeTotal_++;
-        conns_.push(conn);
+        std::string err;
+        int conn = Create(err);
+        if (conn >= 0) {
+            activeTotal_++;
+            conns_.push_back(conn);
+        }
     }
 }
 
 /**
- * Set the pool option.
- * @param option
+ * Determine which server to connect to and dial it, trying each address
+ * in turn to survive individual node failures.
+ * @return the socket fd, or -1 and sets err
  */
-void TcpClientPool::SetOption(PoolOption option) {
-    this->option_ = option;
-}
-
-/**
- * Set the active address.
- * @return
- */
-int TcpClientPool::ActiveAddress() {
-    std::vector<TcpAddress> activeAddressVector;
-    if (addressVector_.size() > 0) {
-        this->activeAddressVector_ = addressVector_;
+int TcpClientPool::Create(std::string& err) {
+    if (addressVector_.empty()) {
+        err = "no available service address";
+        return -1;
     }
-    return activeAddressVector_.size();
-}
+    size_t size = addressVector_.size();
+    size_t start = static_cast<size_t>(next_ % size);
+    next_++;
 
-/**
- * Determine which server to connect to.
- * @return
- */
-int TcpClientPool::Create() {
-    int size = activeAddressVector_.size();
-    if (size == 0) {
-        size = ActiveAddress();
+    for (size_t i = 0; i < size; i++) {
+        const TcpAddress& address = addressVector_[(start + i) % size];
+        int conn = Connect(address);
+        if (conn >= 0) {
+            return conn;
+        }
     }
-    int key = activeTotal_ % size;
-    TcpAddress address = activeAddressVector_[key];
-
-    std::vector<TcpAddress> activeAddressVector = activeAddressVector_;
-    // Create a socket
-    int clientSocket = Connect(address);
-    return clientSocket;
+    err = "failed to connect to any service address";
+    return -1;
 }
 
 /**
- * Connect to the server.
+ * Connect to the server with a bounded timeout.
  * @param tcpAddress
- * @return
+ * @return the socket fd, or -1 on failure
  */
-int TcpClientPool::Connect(TcpAddress tcpAddress) {
+int TcpClientPool::Connect(const TcpAddress& tcpAddress) {
     int clientSocket = socket(AF_INET, SOCK_STREAM, 0);
     if (clientSocket == -1) {
-        std::cerr << "Failed to create socket." << std::endl;
+        return -1;
     }
 
-    // Set up the server address structure
     sockaddr_in server{};
     server.sin_family = AF_INET;
     server.sin_port = htons(tcpAddress.port);
     if (inet_pton(AF_INET, tcpAddress.ip.c_str(), &server.sin_addr) <= 0) {
-        std::cerr << "Invalid server address." << std::endl;
+        close(clientSocket);
+        return -1;
     }
 
-    // Connect to the server
-    if (connect(clientSocket, reinterpret_cast<sockaddr *>(&server), sizeof(server)) < 0) {
-        std::cerr << "Failed to connect to the server." << std::endl;
+    // Non-blocking connect + poll to enforce CONNECT_TIMEOUT_MS.
+    int flags = fcntl(clientSocket, F_GETFL, 0);
+    fcntl(clientSocket, F_SETFL, flags | O_NONBLOCK);
+
+    int ret = connect(clientSocket, reinterpret_cast<sockaddr*>(&server), sizeof(server));
+    if (ret < 0 && errno != EINPROGRESS) {
+        close(clientSocket);
+        return -1;
     }
+    if (ret < 0) {
+        pollfd pfd{clientSocket, POLLOUT, 0};
+        if (poll(&pfd, 1, CONNECT_TIMEOUT_MS) <= 0) {
+            close(clientSocket);
+            return -1;
+        }
+        int soErr = 0;
+        socklen_t len = sizeof(soErr);
+        getsockopt(clientSocket, SOL_SOCKET, SO_ERROR, &soErr, &len);
+        if (soErr != 0) {
+            close(clientSocket);
+            return -1;
+        }
+    }
+    fcntl(clientSocket, F_SETFL, flags);
     return clientSocket;
 }
 
 /**
- * Borrow a connection from connection queue.
- * @return
+ * Borrow a connection from the pool, creating one when no idle connection
+ * is available, waiting up to BORROW_TIMEOUT_MS for a free slot.
+ * @return the socket fd, or -1 and sets err
  */
-int TcpClientPool::Borrow() {
-    mtx_.lock();
-    activeTotal_--;
-    int clientSocket = conns_.front();
-    mtx_.unlock();
-    return clientSocket;
+int TcpClientPool::Borrow(std::string& err) {
+    std::unique_lock<std::mutex> lock(mtx_);
+    if (!cv_.wait_for(lock, std::chrono::milliseconds(BORROW_TIMEOUT_MS), [this] {
+        return !conns_.empty() || activeTotal_ < option_.maxActive;
+    })) {
+        err = "connection pool exhausted: timed out waiting for a free slot";
+        return -1;
+    }
+
+    if (!conns_.empty()) {
+        int conn = conns_.front();
+        conns_.pop_front();
+        borrowed_++;
+        return conn;
+    }
+
+    activeTotal_++;
+    borrowed_++;
+    int conn = Create(err);
+    if (conn < 0) {
+        activeTotal_--;
+        borrowed_--;
+        cv_.notify_one();
+    }
+    return conn;
 }
 
 /**
- * Release the connection to the connection queue.
- * @param client
+ * Release the connection back to the connection queue.
+ * @param clientSocket
  */
 void TcpClientPool::Release(int clientSocket) {
-    mtx_.lock();
-    activeTotal_++;
-    conns_.push(clientSocket);
-    mtx_.unlock();
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (clientSocket < 0) {
+        return;
+    }
+    borrowed_--;
+    if (static_cast<int>(conns_.size()) < option_.maxActive) {
+        conns_.push_back(clientSocket);
+    } else {
+        // The pool is full; discard the connection instead of blocking.
+        close(clientSocket);
+        if (activeTotal_ > 0) {
+            activeTotal_--;
+        }
+    }
+    cv_.notify_one();
 }
 
 /**
- * Remove the connection.
- * @param client
+ * Remove a broken connection: close it and free its slot.
+ * @param clientSocket
  */
 void TcpClientPool::Remove(int clientSocket) {
-    mtx_.lock();
-    activeTotal_--;
-    mtx_.unlock();
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (clientSocket >= 0) {
+        close(clientSocket);
+    }
+    if (activeTotal_ > 0) {
+        activeTotal_--;
+    }
+    if (borrowed_ > 0) {
+        borrowed_--;
+    }
+    cv_.notify_one();
+}
+
+/**
+ * Get a new connection after removing the old one.
+ * @param clientSocket the stale connection
+ * @return the fresh socket fd, or -1 and sets err
+ */
+int TcpClientPool::BorrowAfterRemove(int clientSocket, std::string& err) {
+    Remove(clientSocket);
+    return Borrow(err);
 }
