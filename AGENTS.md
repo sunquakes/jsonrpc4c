@@ -29,3 +29,36 @@ This repository keeps two READMEs: `README.md` (English) and `README_zh.md`
 - Both files carry matching language links at the top:
   `English | [🇨🇳中文](README_zh.md)` in the English file and
   `[English](README.md) | 🇨🇳中文` in the Chinese file.
+
+## README 与功能一致性 / README-Feature Consistency
+
+README 必须与当前代码实现保持一致：
+
+- 新增、修改或删除功能、API、传输方式、协议支持、构建/测试命令时，必须在
+  同一次变更中同步更新两份 README（见上一节的双语规则）。
+- README 中出现的类型名、方法名、签名、命令必须与代码库中的真实定义一致
+  （如 `NewServer` / `NewClient` / `Register` / `AddService` / `AddTool` /
+  `Call<R>` / `mcp::Client::Initialize` 等）。
+- 所有代码示例必须能通过当前代码树编译（至少 `g++ -std=c++17 -fsyntax-only`
+  校验通过），不引用不存在的头文件或符号。
+- 不得声称未实现的能力（例如 SSE 流式响应、resources/prompts、服务发现）；
+  若某能力只是部分实现或有已知限制，必须如实说明。
+- 修改完一次功能后，重新核对 README 的相关小节，再运行全量测试确认文档
+  描述的命令与行为仍然成立。
+
+The READMEs must stay consistent with the current implementation:
+
+- When a feature, API, transport, protocol support, or build/test command is
+  added, changed, or removed, update both READMEs in the same change (see the
+  bilingual rule above).
+- Type names, method names, signatures, and commands shown in the READMEs must
+  match the real definitions in the codebase (e.g. `NewServer` / `NewClient` /
+  `Register` / `AddService` / `AddTool` / `Call<R>` / `mcp::Client::Initialize`).
+- Every code example must compile against the current tree (at minimum, pass
+  `g++ -std=c++17 -fsyntax-only`); never reference headers or symbols that do
+  not exist.
+- Never advertise unimplemented capabilities (e.g. SSE streaming responses,
+  resources/prompts, service discovery); if a capability is partial or has a
+  known limitation, state it explicitly.
+- After changing a feature, re-check the relevant README sections and run the
+  full test suite to confirm the documented commands and behavior still hold.

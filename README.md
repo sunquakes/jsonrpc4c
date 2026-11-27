@@ -3,9 +3,10 @@ English | [🇨🇳中文](README_zh.md)
 # jsonrpc4c
 
 > A C++17 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation.
-> Supports TCP server/client with a connection pool, and a tools-only
+> Supports TCP server/client with a connection pool and a Streamable HTTP
+> server/client (single `/mcp` endpoint), plus a tools-only
 > [MCP (Model Context Protocol)](https://modelcontextprotocol.io) server and
-> client over a newline-delimited stdio transport.
+> client over stdio and Streamable HTTP transports.
 
 JSON-RPC 2.0 is the wire protocol that powers **[MCP (Model Context
 Protocol)](https://modelcontextprotocol.io/)** — the standard interface between
@@ -51,7 +52,7 @@ JSONRPC4C_REGISTER(IntRpc, (Add))
 
 jsonrpc4c::TcpServer server(3232);
 server.Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
-server.Start();
+server.Start(); // blocks — run it on its own thread
 
 jsonrpc4c::mcp::Server mcpServer({"my-server", "1.0.0"});
 mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
@@ -66,6 +67,7 @@ follows the [MCP Streamable HTTP transport](https://modelcontextprotocol.io/spec
 - MCP methods (`initialize`, `ping`, `tools/list`, `tools/call`) run through an
   embedded `mcp::Server`; plain JSON-RPC calls (`Service/Method` with
   positional params) run through the `Dispatcher` — both on the same endpoint.
+- Batch requests (a JSON array of calls) are answered with a JSON array.
 - `Mcp-Session-Id` sessions: `initialize` issues one, later MCP requests must
   carry it (unknown sessions get `404`), `DELETE /mcp` ends the session.
 - Notifications are answered with `202`; unary results return `application/json`.
@@ -163,7 +165,7 @@ int main() {
 ## ⚔️ Test
 
 ```bash
-./build/test/jsonrpc4c_test --gtest_filter='Mcp*'
+./build/test/jsonrpc4c_test
 ```
 
 ## 🚀 More features
@@ -172,7 +174,7 @@ int main() {
 ```cpp
 jsonrpc4c::TcpServer server(3232);
 server.Register(std::make_shared<IntRpc>(), "IntRpc");
-server.Start();
+server.Start(); // blocks — run it on its own thread
 
 jsonrpc4c::TcpClient client("127.0.0.1", 3232);
 int sum = client.Call<int>("IntRpc/Add", 1, 6);        // 7

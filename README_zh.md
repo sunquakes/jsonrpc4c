@@ -3,8 +3,9 @@
 # jsonrpc4c
 
 > 基于 C++17 的 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现。
-> 支持带连接池的 TCP 服务端/客户端，以及基于按行分隔 stdio 传输的
-> 仅工具（tools-only）[MCP（Model Context Protocol）](https://modelcontextprotocol.io)
+> 支持带连接池的 TCP 服务端/客户端与 Streamable HTTP 服务端/客户端（单一
+> `/mcp` 端点），并提供基于 stdio 与 Streamable HTTP 传输的仅工具
+> （tools-only）[MCP（Model Context Protocol）](https://modelcontextprotocol.io)
 > 服务端与客户端。
 
 JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprotocol.io/)**
@@ -45,7 +46,7 @@ JSONRPC4C_REGISTER(IntRpc, (Add))
 
 jsonrpc4c::TcpServer server(3232);
 server.Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
-server.Start();
+server.Start(); // blocks — run it on its own thread
 
 jsonrpc4c::mcp::Server mcpServer({"my-server", "1.0.0"});
 mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
@@ -60,6 +61,7 @@ mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
 - MCP 方法（`initialize`、`ping`、`tools/list`、`tools/call`）由内嵌的
   `mcp::Server` 处理；普通 JSON-RPC 调用（`Service/Method` + 位置参数）由
   `Dispatcher` 处理 —— 两者共用同一端点。
+- 批量请求（由调用组成的 JSON 数组）以 JSON 数组应答。
 - `Mcp-Session-Id` 会话：`initialize` 会签发会话 ID，后续 MCP 请求必须携带
   （未知会话返回 `404`），`DELETE /mcp` 结束会话。
 - 通知一律返回 `202`；一元请求返回 `application/json`。
@@ -156,7 +158,7 @@ int main() {
 ## ⚔️ 测试
 
 ```bash
-./build/test/jsonrpc4c_test --gtest_filter='Mcp*'
+./build/test/jsonrpc4c_test
 ```
 
 ## 🚀 更多特性
@@ -165,7 +167,7 @@ int main() {
 ```cpp
 jsonrpc4c::TcpServer server(3232);
 server.Register(std::make_shared<IntRpc>(), "IntRpc");
-server.Start();
+server.Start(); // blocks — run it on its own thread
 
 jsonrpc4c::TcpClient client("127.0.0.1", 3232);
 int sum = client.Call<int>("IntRpc/Add", 1, 6);        // 7
