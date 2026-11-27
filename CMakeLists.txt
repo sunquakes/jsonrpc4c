@@ -14,9 +14,16 @@ target_sources(jsonrpc4c PUBLIC
         include/jsonrpc4c/tcp-client-pool.h
         include/jsonrpc4c/discovery.h
         include/jsonrpc4c/string.h
+        include/jsonrpc4c/transport.h
+        include/jsonrpc4c/mcp-types.h
+        include/jsonrpc4c/mcp-server.h
+        include/jsonrpc4c/mcp-client.h
         src/server/tcp-server.cc
         src/client/tcp-client.cc
         src/client/tcp-client-pool.cc
+        src/mcp/stdio-transport.cc
+        src/mcp/mcp-server.cc
+        src/mcp/mcp-client.cc
         )
 
 set(jsonrpc4c_build_include_dirs

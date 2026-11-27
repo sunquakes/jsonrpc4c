@@ -1,0 +1,2 @@
+/usr/bin/ar qc libjsonrpc4c.a "CMakeFiles/jsonrpc4c.dir/src/server/tcp-server.cc.o" "CMakeFiles/jsonrpc4c.dir/src/client/tcp-client.cc.o" "CMakeFiles/jsonrpc4c.dir/src/client/tcp-client-pool.cc.o" "CMakeFiles/jsonrpc4c.dir/src/mcp/stdio-transport.cc.o" "CMakeFiles/jsonrpc4c.dir/src/mcp/mcp-server.cc.o" "CMakeFiles/jsonrpc4c.dir/src/mcp/mcp-client.cc.o"
+/usr/bin/ranlib libjsonrpc4c.a
