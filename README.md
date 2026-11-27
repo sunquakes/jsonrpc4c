@@ -22,6 +22,11 @@ exactly JSON-RPC 2.0 — the same protocol `jsonrpc4c` is built on:
 
 - **Expose C++ functions as MCP tools** — register a handler with `AddTool` and
   it becomes an AI-callable tool advertised through `tools/list`.
+- **Reflection-based registration** — list a struct's methods with
+  `JSONRPC4C_REGISTER`; every method becomes a JSON-RPC method
+  (`Service/Method`) and, through `AddService`, an MCP tool named
+  `Service_Method` with an `inputSchema` generated from the signature
+  (parameters are `arg0..argN`; C++ cannot reflect names).
 - **Bidirectional role** — act as an MCP server (tools provider) or an MCP
   client (agent that calls remote tools) with the `mcp::Server` / `mcp::Client`
   APIs.
@@ -36,6 +41,20 @@ exactly JSON-RPC 2.0 — the same protocol `jsonrpc4c` is built on:
   `tools/list`, `tools/call`. Notifications never get a reply; a tool that
   throws is reported as an `isError` content block instead of a protocol
   error.
+
+```cpp
+// One registration: a JSON-RPC method over TCP and an MCP tool at the same time.
+struct IntRpc { int Add(int a, int b) { return a + b; } };
+JSONRPC4C_REGISTER(IntRpc, (Add))
+
+jsonrpc4c::TcpServer server(3232);
+server.Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
+server.Start();
+
+jsonrpc4c::mcp::Server mcpServer({"my-server", "1.0.0"});
+mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
+        std::make_shared<IntRpc>(), "IntRpc"));        // published as tool "IntRpc_Add"
+```
 
 ## 🧰 Installing
 
@@ -112,14 +131,15 @@ if (!result.isError) {
 
 ## 🚀 More features
 
-- JSON-RPC over TCP (early-stage API)
+- JSON-RPC over TCP
 ```cpp
 jsonrpc4c::TcpServer server(3232);
+server.Register(std::make_shared<IntRpc>(), "IntRpc");
 server.Start();
 
 jsonrpc4c::TcpClient client("127.0.0.1", 3232);
-int params = 1, result = 0;
-client.Call<int>("IntRpc/Add", &params, &result);
+int sum = client.Call<int>("IntRpc/Add", 1, 6);        // 7
+std::string hi = client.Call<std::string>("IntRpc/Greet", "server");
 ```
 
 - Custom package EOF when the protocol is tcp

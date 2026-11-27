@@ -4,20 +4,10 @@
 using namespace jsonrpc4c;
 
 TcpClient::TcpClient(std::string ip, int port) {
+    option_ = TcpOption{"\r\n", 1024 * 1024 * 2};
     pool_ = new TcpClientPool(ip, port);
-
-    // Receive response from the server
-    // char buffer[4096];
-    // memset(buffer, 0, sizeof(buffer));
-    // if (recv(clientSocket, buffer, sizeof(buffer) - 1, 0) < 0) {
-    //     std::cerr << "Failed to receive data." << std::endl;
-    // }
-    //
-    // std::cout << "Received from server: " << buffer << std::endl;
-
-    // Close the socket
 }
 
 TcpClient::~TcpClient() {
-
+    delete pool_;
 }

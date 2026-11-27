@@ -4,6 +4,8 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <string.h>
+#include <algorithm>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -12,6 +14,7 @@
 #include "jsonrpc4c/tcp-server.h"
 
 using namespace jsonrpc4c;
+namespace json = boost::json;
 
 TcpServer::TcpServer(int port) {
     this->port = port;
@@ -21,6 +24,22 @@ TcpServer::TcpServer(int port) {
 TcpServer::~TcpServer() {
     // Close the server socket
     isClosed_ = true;
+
+    // Unblock the pending accept() in Start() with a dummy connection.
+    {
+        int wakeSocket = socket(AF_INET, SOCK_STREAM, 0);
+        if (wakeSocket >= 0) {
+            struct sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_port = htons(port);
+            inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+            connect(wakeSocket, (struct sockaddr *) &address, sizeof(address));
+            close(wakeSocket);
+        }
+    }
+
+    shutdown(serverSocket, SHUT_RDWR);
+    close(serverSocket);
 
     // Signal all client handlers to stop gracefully
     {
@@ -37,7 +56,7 @@ TcpServer::~TcpServer() {
         }
     }
 
-    // Close the server socket
+    // Close the client sockets
     {
         std::lock_guard<std::mutex> lock(mtx_);
         for (int clientSocket: connectedClientSet_) {
@@ -45,8 +64,6 @@ TcpServer::~TcpServer() {
         }
         connectedClientSet_.clear();
     }
-
-    close(serverSocket);
 
     std::cout << "close server0" << std::endl;
     std::cout << "close server1" << std::endl;
@@ -83,6 +100,9 @@ void TcpServer::Start() {
         std::cout << "Waiting accept client" << std::endl;
         int clientSocket = accept(serverSocket, (struct sockaddr *) &clientAddress, &clientAddressLength);
         if (isClosed_) {
+            if (clientSocket >= 0) {
+                close(clientSocket);
+            }
             break;
         }
         // Spawn a new thread to handle the client communication
@@ -100,14 +120,14 @@ void TcpServer::Start() {
  * @param clientSocket
  */
 void TcpServer::Handler(int clientSocket) {
-    std::atomic<bool> isClientClosed;
+    bool isClientClosed = false;
     std::cout << "The client connected" << std::endl;
-    std::cout << std::to_string(isClosed_) << std::endl;
 
     char buf[4096];
     std::vector<char> eofb;
     eofb.assign(option_.packageEof.begin(), option_.packageEof.end());
-    int eofl = eofb.size();
+    const std::size_t eofl = eofb.size();
+    const int maxToRead = static_cast<int>(std::min<std::size_t>(option_.packageMaxLength, sizeof(buf)));
 
     {
         std::lock_guard<std::mutex> lock(mtx_);
@@ -118,12 +138,13 @@ void TcpServer::Handler(int clientSocket) {
 
     while (!isClosed_ && !isClientClosed) {
         std::vector<char> data;
+        bool packetComplete = false;
         while (true) {
             // clear buffer
-            memset(buf, 0, 4096);
+            memset(buf, 0, sizeof(buf));
 
             // wait for a message
-            int bytesRecv = recv(clientSocket, buf, option_.packageMaxLength, 0);
+            int bytesRecv = recv(clientSocket, buf, maxToRead, 0);
             if (bytesRecv == -1) {
                 std::cerr << "There was a connection issue." << std::endl;
                 break;
@@ -133,21 +154,44 @@ void TcpServer::Handler(int clientSocket) {
                 isClientClosed = true;
                 break;
             }
-            // Check if it's the shutdown signal
-//            if (bytesRecv == shutdownSignal.size() && memcmp(buf, shutdownSignal.data(), bytesRecv) == 0) {
-//                std::cout << "Received a shutdown signal. Closing the client gracefully." << std::endl;
-//                isClientClosed = true;
-//                break;
-//            }
 
             std::copy(buf, buf + bytesRecv, std::back_inserter(data));
-            std::vector<char> last(data.end() - eofl, data.end());
-            if (last == eofb) {
+            if (data.size() >= eofl && std::equal(eofb.rbegin(), eofb.rend(), data.rbegin())) {
+                packetComplete = true;
                 break;
             }
         }
+        if (!packetComplete) {
+            continue;
+        }
+
+        data.resize(data.size() - eofl);
         std::string reqData(data.begin(), data.end());
         std::cout << "Received: " << reqData << std::endl;
+
+        // Dispatch the JSON-RPC request and send the response back.
+        std::string payload;
+        try {
+            json::value request = json::parse(reqData);
+            std::optional<json::value> response = dispatcher_.Handle(request);
+            if (response.has_value()) {
+                payload = json::serialize(*response);
+            }
+        } catch (const std::exception &exception) {
+            json::object error;
+            error["code"] = -32700;
+            error["message"] = exception.what();
+            json::object parseError;
+            parseError["jsonrpc"] = "2.0";
+            parseError["id"] = json::value(nullptr);
+            parseError["error"] = std::move(error);
+            payload = json::serialize(parseError);
+        }
+
+        if (!payload.empty()) {
+            payload += option_.packageEof;
+            send(clientSocket, payload.c_str(), payload.size(), 0);
+        }
     }
 
     {

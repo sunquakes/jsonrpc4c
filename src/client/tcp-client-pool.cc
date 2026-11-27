@@ -21,7 +21,7 @@ const int DEFAULT_PORT = 80;
 TcpClientPool::TcpClientPool(std::string address) {
     std::vector<std::string> addressVector = split(address, ',');
     for (const auto &addr: addressVector) {
-        std::vector<std::string> addrVector = split(addr, ',');
+        std::vector<std::string> addrVector = split(addr, ':');
         std::string ip;
         int port;
         ip = addrVector[0];
@@ -109,10 +109,13 @@ int TcpClientPool::Create() {
     if (size == 0) {
         size = ActiveAddress();
     }
+    if (size == 0) {
+        std::cerr << "No server address configured." << std::endl;
+        return -1;
+    }
     int key = activeTotal_ % size;
     TcpAddress address = activeAddressVector_[key];
 
-    std::vector<TcpAddress> activeAddressVector = activeAddressVector_;
     // Create a socket
     int clientSocket = Connect(address);
     return clientSocket;
@@ -149,10 +152,13 @@ int TcpClientPool::Connect(TcpAddress tcpAddress) {
  * @return
  */
 int TcpClientPool::Borrow() {
-    mtx_.lock();
-    activeTotal_--;
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (conns_.empty()) {
+        activeTotal_++;
+        return Create();
+    }
     int clientSocket = conns_.front();
-    mtx_.unlock();
+    conns_.pop();
     return clientSocket;
 }
 

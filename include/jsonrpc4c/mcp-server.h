@@ -2,9 +2,11 @@
 #define JSONRPC4C_MCP_SERVER_H
 
 #include "jsonrpc4c/mcp-types.h"
+#include "jsonrpc4c/service.h"
 #include "jsonrpc4c/transport.h"
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -46,6 +48,13 @@ namespace jsonrpc4c::mcp {
          * and the advertised tool definition.
          */
         void AddTool(Tool tool, ToolHandler handler);
+
+        /**
+         * Publish every method of a registered service as a tool. Tool names
+         * follow the "ServiceName_MethodName" convention and the input schema
+         * is generated from the method signature.
+         */
+        void AddService(const std::shared_ptr<ServiceBase> &service);
 
         /**
          * Decode one message and produce the response. Returns std::nullopt for

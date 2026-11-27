@@ -21,6 +21,10 @@ JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprot
 
 - **将 C++ 函数暴露为 MCP 工具** —— 通过 `AddTool` 注册处理函数，即可成为可被
   AI 调用的工具，并通过 `tools/list` 对外发布。
+- **基于反射的服务注册** —— 用 `JSONRPC4C_REGISTER` 声明结构体的方法列表，
+  每个方法自动成为 JSON-RPC 方法（`Service/Method`），并通过 `AddService`
+  成为名为 `Service_Method` 的 MCP 工具，`inputSchema` 由方法签名自动生成
+  （参数名为 `arg0..argN`，C++ 无法反射参数名）。
 - **双向角色** —— 使用 `mcp::Server` / `mcp::Client` API，既可充当 MCP 服务端
   （工具提供方），也可充当 MCP 客户端（调用远程工具的 Agent）。
 - **内置 stdio 传输** —— IDE、聊天客户端等 MCP 宿主会将服务端作为子进程启动，
@@ -31,6 +35,20 @@ JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprot
   版本协商）、`notifications/initialized`、`ping`、`tools/list`、`tools/call`。
   通知（notification）一律不回复；工具抛出异常时会以 `isError` 内容块返回，
   而不是协议错误。
+
+```cpp
+// One registration: a JSON-RPC method over TCP and an MCP tool at the same time.
+struct IntRpc { int Add(int a, int b) { return a + b; } };
+JSONRPC4C_REGISTER(IntRpc, (Add))
+
+jsonrpc4c::TcpServer server(3232);
+server.Register(std::make_shared<IntRpc>(), "IntRpc"); // callable as "IntRpc/Add"
+server.Start();
+
+jsonrpc4c::mcp::Server mcpServer({"my-server", "1.0.0"});
+mcpServer.AddService(std::make_shared<jsonrpc4c::Service<IntRpc>>(
+        std::make_shared<IntRpc>(), "IntRpc"));        // published as tool "IntRpc_Add"
+```
 
 ## 🧰 安装
 
@@ -106,14 +124,15 @@ if (!result.isError) {
 
 ## 🚀 更多特性
 
-- TCP 上的 JSON-RPC（早期 API）
+- TCP 上的 JSON-RPC
 ```cpp
 jsonrpc4c::TcpServer server(3232);
+server.Register(std::make_shared<IntRpc>(), "IntRpc");
 server.Start();
 
 jsonrpc4c::TcpClient client("127.0.0.1", 3232);
-int params = 1, result = 0;
-client.Call<int>("IntRpc/Add", &params, &result);
+int sum = client.Call<int>("IntRpc/Add", 1, 6);        // 7
+std::string hi = client.Call<std::string>("IntRpc/Greet", "server");
 ```
 
 - TCP 协议下自定义分包 EOF

@@ -1,22 +1,48 @@
 #include <gtest/gtest.h>
 #include <jsonrpc4c/tcp-server.h>
 #include <jsonrpc4c/tcp-client.h>
+#include <chrono>
 #include <thread>
 
-void startServer(jsonrpc4c::TcpServer* server) {
-    server->Start();
+namespace {
+    struct IntRpc {
+        int Add(int a, int b) {
+            return a + b;
+        }
+
+        std::string Greet(const std::string &who) {
+            return "Hello, " + who + "!";
+        }
+    };
+
+    JSONRPC4C_REGISTER(IntRpc, (Add, Greet))
+
+    // Joins the accept thread on any exit path, so a failed assertion cannot
+    // destroy a joinable std::thread (which would call std::terminate).
+    struct ServerGuard {
+        jsonrpc4c::TcpServer *server;
+
+        std::thread thread;
+
+        ~ServerGuard() {
+            delete server;
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+    };
 }
 
 TEST(TcpTestSuite, CommunicationTest) {
-    jsonrpc4c::TcpServer* server = new jsonrpc4c::TcpServer(9003);
-    std::thread start(startServer, server);
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-    jsonrpc4c::TcpClient client("127.0.0.1", 9003);
-    int a = 1;
-    int b;
-    client.Call<int>("test", &a, &b);
-    ASSERT_EQ(a, b);
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-    delete server;
-    start.join();
+    ServerGuard guard{new jsonrpc4c::TcpServer(19003), {}};
+    guard.server->Register(std::make_shared<IntRpc>(), "IntRpc");
+    guard.thread = std::thread([](jsonrpc4c::TcpServer *s) {
+        s->Start();
+    }, guard.server);
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    jsonrpc4c::TcpClient client("127.0.0.1", 19003);
+    ASSERT_EQ(client.Call<int>("IntRpc/Add", 1, 6), 7);
+    ASSERT_EQ(client.Call<std::string>("IntRpc/Greet", "server"), "Hello, server!");
+    ASSERT_THROW(client.Call<int>("IntRpc/Missing", 1), std::runtime_error);
 }

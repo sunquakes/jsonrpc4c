@@ -15,6 +15,7 @@ target_sources(jsonrpc4c PUBLIC
         include/jsonrpc4c/discovery.h
         include/jsonrpc4c/string.h
         include/jsonrpc4c/transport.h
+        include/jsonrpc4c/service.h
         include/jsonrpc4c/mcp-types.h
         include/jsonrpc4c/mcp-server.h
         include/jsonrpc4c/mcp-client.h

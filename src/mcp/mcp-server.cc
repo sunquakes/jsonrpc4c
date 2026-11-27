@@ -32,6 +32,30 @@ namespace jsonrpc4c::mcp {
         tools_[name] = Entry{std::move(tool), std::move(handler)};
     }
 
+    void Server::AddService(const std::shared_ptr<ServiceBase> &service) {
+        for (const ServiceMethod &method: service->Methods()) {
+            Tool tool;
+            tool.name = service->Name() + "_" + method.name;
+            tool.description = "Call " + service->Name() + "/" + method.name;
+            tool.inputSchema = method.inputSchema;
+
+            const std::size_t argCount = tool.inputSchema.at("properties").as_object().size();
+            ServiceMethod invoker = method;
+            AddTool(std::move(tool), [invoker, argCount](const json::object &arguments) {
+                json::array positional;
+                for (std::size_t index = 0; index < argCount; ++index) {
+                    std::string key = std::string("arg") + std::to_string(index);
+                    const json::value *value = arguments.if_contains(key);
+                    if (value == nullptr) {
+                        throw std::invalid_argument("missing argument: " + key);
+                    }
+                    positional.push_back(*value);
+                }
+                return ToolResult::Text(json::serialize(invoker.invoke(positional)));
+            });
+        }
+    }
+
     json::value Server::Result(const json::value &id, json::value result) const {
         json::object response;
         response["jsonrpc"] = "2.0";
