@@ -164,6 +164,7 @@ namespace jsonrpc4c {
      */
 #define JSONRPC4C_REGISTER(C, Members) \
     BOOST_DESCRIBE_STRUCT(C, (), Members) \
+    inline const char *Jsonrpc4cServiceName(const C *) { return #C; } \
     inline boost::json::value tag_invoke(boost::json::value_from_tag, C const& v) { \
         return ::jsonrpc4c::detail::DescribeToJson(v); \
     } \

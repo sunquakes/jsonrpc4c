@@ -3,7 +3,7 @@
 
 > 基于 C++17 的高性能 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现。本项目是 [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go) 的 C++ 姊妹实现：线格式、方法分发（`Service/Method`）、钩子、限流、批量调用、通知、TCP 分包以及客户端负载均衡均参照 Go 版实现，因此 `jsonrpc4c` 客户端可以直接调用 `jsonrpc4go` 服务端，反之亦然。
 
-JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprotocol.io/)** 所采用的线协议——即大模型与外部工具/数据源之间的标准接口。`jsonrpc4c` 原生支持通过 TCP 使用该协议，可以让 C++ 服务把函数暴露为任何 JSON-RPC 客户端可调用的工具。
+JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprotocol.io/)** 所采用的线协议——即大模型与外部工具/数据源之间的标准接口。`jsonrpc4c` 原生支持通过 TCP 与 **Streamable HTTP** 使用该协议，并内置仅工具（tools-only）的 MCP 服务端/客户端以及基于反射的类型安全客户端，可以让 C++ 服务把函数暴露为任何 JSON-RPC（或 MCP）客户端可调用的工具。
 
 ## 🧰 安装
 库内已内置所需的 Boost 依赖（Boost.JSON + Boost.Describe），只要有 CMake ≥ 3.25 和 C++17 编译器即可构建：
@@ -148,8 +148,118 @@ jsonrpc4c::TcpClient client("IntRpc", "127.0.0.1:3232");
 auto [sum, err] = client.Call<int>("Add", 1, 6);
 ```
 
+## 🤖 作为 MCP 框架使用
+注册服务后，其每个公有方法都会成为一个名为 `ServiceName_MethodName` 的 [MCP](https://modelcontextprotocol.io) 工具，`inputSchema` 由方法签名自动生成（参数名为 `arg0..argN`，C++ 无法反射参数名）。
+
+- 基于 stdio 的 MCP 服务端
+```cpp
+#include <memory>
+
+#include <jsonrpc4c/mcp-server.h>
+#include <jsonrpc4c/service.h>
+#include <jsonrpc4c/transport.h>
+
+class IntRpc {
+public:
+    int Add(int a, int b) { return a + b; }
+};
+JSONRPC4C_REGISTER(IntRpc, (Add))
+
+int main() {
+    jsonrpc4c::mcp::Server server({"my-server", "1.0.0"});
+    server.AddService(std::make_shared<jsonrpc4c::ToolService<IntRpc>>(
+            std::make_shared<IntRpc>(), "IntRpc")); // 工具名 "IntRpc_Add"
+
+    jsonrpc4c::StdioTransport transport; // 每行一条 JSON 消息
+    server.Run(transport);               // 服务直到宿主关闭管道
+}
+```
+
+- MCP 客户端
+```cpp
+#include <iostream>
+
+#include <jsonrpc4c/mcp-client.h>
+#include <jsonrpc4c/transport.h>
+
+int main() {
+    jsonrpc4c::StdioTransport transport;
+    jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
+
+    client.Initialize();
+    for (const jsonrpc4c::mcp::Tool& tool: client.ListTools()) {
+        std::cout << tool.name << std::endl; // IntRpc_Add
+    }
+    jsonrpc4c::mcp::ToolResult result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
+    std::cout << jsonrpc4c::mcp::TextContent(result) << std::endl; // 5
+}
+```
+
+- 手动注册工具（不想用反射时的替代方式）
+```cpp
+jsonrpc4c::mcp::Tool add;
+add.name = "add";
+add.description = "Add two integers";
+add.inputSchema = boost::json::object{
+        {"type", "object"},
+        {"properties", boost::json::object{
+                {"a", boost::json::object{{"type", "integer"}}},
+                {"b", boost::json::object{{"type", "integer"}}},
+        }},
+        {"required", boost::json::array{"a", "b"}},
+};
+server.AddTool(add, [](const boost::json::object& args) {
+    long long sum = args.at("a").as_int64() + args.at("b").as_int64();
+    return jsonrpc4c::mcp::ToolResult::Text(std::to_string(sum));
+});
+```
+
+## 🌊 Streamable HTTP 传输（兼容 MCP）
+单一 `POST /mcp` 端点，实现 [MCP Streamable HTTP 传输](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)。MCP 方法（`initialize`、`ping`、`tools/list`、`tools/call`）由内嵌的 `mcp::Server` 处理；普通 JSON-RPC 调用（`Service/Method` + 位置参数）共用同一端点。会话通过 `Mcp-Session-Id` 传递；未知会话返回 `404`，通知返回 `202`，`DELETE` 结束会话，批量请求以 JSON 数组应答。响应为 `application/json`（暂不支持 SSE 流式响应）。
+
+- 服务端
+```cpp
+#include <memory>
+
+#include <jsonrpc4c/jsonrpc4c.h>
+
+class IntRpc {
+public:
+    int Add(int a, int b) { return a + b; }
+};
+JSONRPC4C_REGISTER(IntRpc, (Add))
+
+int main() {
+    auto server = jsonrpc4c::NewServer("streamable-http", 3200);
+    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // JSON-RPC "IntRpc/Add"
+    server->AddService(std::make_shared<jsonrpc4c::ToolService<IntRpc>>(
+            std::make_shared<IntRpc>(), "IntRpc"));         // MCP 工具 "IntRpc_Add"
+    server->Start(); // 提供 http://0.0.0.0:3200/mcp
+}
+```
+
+- 客户端（动态与强类型）
+```cpp
+auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+int sum = client->Call<int>("Add", 1, 6); // 7
+
+// 强类型客户端：构造时绑定类，无需传方法名字符串。
+auto typed = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int typedSum = typed->Call(&IntRpc::Add, 1, 6); // 7
+```
+
+- 基于 Streamable HTTP 的 MCP 客户端
+```cpp
+jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
+jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
+
+client.Initialize();
+auto tools = client.ListTools(); // IntRpc_Add
+auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
+```
+
 ## 🗺️ 路线图
-`jsonrpc4c` 目前对齐 jsonrpc4go 的 TCP 传输；HTTP 传输、服务注册发现与 rpcgen 式类型安全客户端尚未移植。
+`jsonrpc4c` 在对齐 jsonrpc4go 的 TCP 传输基础上，新增了 Streamable HTTP 传输与 MCP 服务端/客户端。服务注册发现、rpcgen 式类型安全客户端生成器与 SSE 流式响应尚未移植。
 
 ## 📄 许可证
 `jsonrpc4c` 源码基于 [Apache-2.0 许可证](/LICENSE) 开源。

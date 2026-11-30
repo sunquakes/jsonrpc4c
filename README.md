@@ -3,7 +3,7 @@ English | [🇨🇳中文](README_ZH.md)
 
 > A high-performance [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation in C++17. This is the C++ sibling of [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go): the wire format, method dispatch (`Service/Method`), hooks, rate limiting, batch calls, notifications, TCP framing and client-side load-balancing all follow the Go reference implementation, so a `jsonrpc4c` client talks to a `jsonrpc4go` server and vice versa.
 
-JSON-RPC 2.0 is the wire protocol that powers **[MCP (Model Context Protocol)](https://modelcontextprotocol.io/)** — the standard interface between LLMs and external tools / data sources. Because `jsonrpc4c` speaks this protocol natively over TCP, it lets C++ services expose their functions as tools that any JSON-RPC (or MCP) client can call.
+JSON-RPC 2.0 is the wire protocol that powers **[MCP (Model Context Protocol)](https://modelcontextprotocol.io/)** — the standard interface between LLMs and external tools / data sources. `jsonrpc4c` speaks this protocol natively over TCP and **Streamable HTTP**, and ships a tools-only MCP server/client plus a reflection-based typed client, so C++ services can expose their functions as tools that any JSON-RPC (or MCP) client can call.
 
 ## 🧰 Installing
 The library vendors its Boost dependencies (Boost.JSON + Boost.Describe), so it builds anywhere with CMake ≥ 3.25 and a C++17 compiler:
@@ -149,8 +149,118 @@ jsonrpc4c::TcpClient client("IntRpc", "127.0.0.1:3232");
 auto [sum, err] = client.Call<int>("Add", 1, 6);
 ```
 
+## 🤖 Use as an MCP framework
+Registering a service publishes every public method as an [MCP](https://modelcontextprotocol.io) tool named `ServiceName_MethodName`, with an `inputSchema` generated from the signature (parameters are `arg0..argN`; C++ cannot reflect parameter names).
+
+- MCP server over stdio
+```cpp
+#include <memory>
+
+#include <jsonrpc4c/mcp-server.h>
+#include <jsonrpc4c/service.h>
+#include <jsonrpc4c/transport.h>
+
+class IntRpc {
+public:
+    int Add(int a, int b) { return a + b; }
+};
+JSONRPC4C_REGISTER(IntRpc, (Add))
+
+int main() {
+    jsonrpc4c::mcp::Server server({"my-server", "1.0.0"});
+    server.AddService(std::make_shared<jsonrpc4c::ToolService<IntRpc>>(
+            std::make_shared<IntRpc>(), "IntRpc")); // tool "IntRpc_Add"
+
+    jsonrpc4c::StdioTransport transport; // one JSON message per line
+    server.Run(transport);               // serves until the host closes the pipe
+}
+```
+
+- MCP client
+```cpp
+#include <iostream>
+
+#include <jsonrpc4c/mcp-client.h>
+#include <jsonrpc4c/transport.h>
+
+int main() {
+    jsonrpc4c::StdioTransport transport;
+    jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
+
+    client.Initialize();
+    for (const jsonrpc4c::mcp::Tool& tool: client.ListTools()) {
+        std::cout << tool.name << std::endl; // IntRpc_Add
+    }
+    jsonrpc4c::mcp::ToolResult result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
+    std::cout << jsonrpc4c::mcp::TextContent(result) << std::endl; // 5
+}
+```
+
+- Manual tool registration (escape hatch when reflection is not wanted)
+```cpp
+jsonrpc4c::mcp::Tool add;
+add.name = "add";
+add.description = "Add two integers";
+add.inputSchema = boost::json::object{
+        {"type", "object"},
+        {"properties", boost::json::object{
+                {"a", boost::json::object{{"type", "integer"}}},
+                {"b", boost::json::object{{"type", "integer"}}},
+        }},
+        {"required", boost::json::array{"a", "b"}},
+};
+server.AddTool(add, [](const boost::json::object& args) {
+    long long sum = args.at("a").as_int64() + args.at("b").as_int64();
+    return jsonrpc4c::mcp::ToolResult::Text(std::to_string(sum));
+});
+```
+
+## 🌊 Streamable HTTP transport (MCP compatible)
+A single `POST /mcp` endpoint implementing the [MCP Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). MCP methods (`initialize`, `ping`, `tools/list`, `tools/call`) are served by an embedded `mcp::Server`; plain JSON-RPC calls (`Service/Method` with positional params) use the same endpoint. Sessions travel in `Mcp-Session-Id`; an unknown session gets `404`, notifications get `202`, `DELETE` ends the session and batch requests are answered with a JSON array. Responses are `application/json` (no SSE streaming).
+
+- Server
+```cpp
+#include <memory>
+
+#include <jsonrpc4c/jsonrpc4c.h>
+
+class IntRpc {
+public:
+    int Add(int a, int b) { return a + b; }
+};
+JSONRPC4C_REGISTER(IntRpc, (Add))
+
+int main() {
+    auto server = jsonrpc4c::NewServer("streamable-http", 3200);
+    server->Register(std::make_shared<IntRpc>(), "IntRpc"); // JSON-RPC "IntRpc/Add"
+    server->AddService(std::make_shared<jsonrpc4c::ToolService<IntRpc>>(
+            std::make_shared<IntRpc>(), "IntRpc"));         // MCP tool "IntRpc_Add"
+    server->Start(); // serves http://0.0.0.0:3200/mcp
+}
+```
+
+- Client (dynamic and typed)
+```cpp
+auto client = jsonrpc4c::NewClient("IntRpc", "streamable-http", "localhost:3200");
+int sum = client->Call<int>("Add", 1, 6); // 7
+
+// Typed client: the class is bound at construction, no method-name strings.
+auto typed = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int typedSum = typed->Call(&IntRpc::Add, 1, 6); // 7
+```
+
+- MCP client over Streamable HTTP
+```cpp
+jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
+jsonrpc4c::mcp::Client client(transport, {"my-client", "1.0.0"});
+
+client.Initialize();
+auto tools = client.ListTools(); // IntRpc_Add
+auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
+```
+
 ## 🗺️ Roadmap
-`jsonrpc4c` currently mirrors the TCP transport of jsonrpc4go. HTTP transport, service discovery and an rpcgen-style typed client generator are not ported yet.
+`jsonrpc4c` mirrors the TCP transport of jsonrpc4go and adds a Streamable HTTP transport plus an MCP server/client. Service discovery, an rpcgen-style typed client generator and SSE streaming responses are not ported yet.
 
 ## 📄 License
 Source code in `jsonrpc4c` is available under the [Apache-2.0 license](/LICENSE).

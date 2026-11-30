@@ -18,6 +18,11 @@ After modifying or adding any function, update the README in the same change.
 4. If the change alters the public API surface (headers under
    `include/jsonrpc4c/`), note it in `CHANGELOG.md` under `## [Unreleased]`
    as part of the same edit.
+5. Documentation must match the implementation: mention only behavior that
+   actually exists. If a capability is partial or has a known limitation,
+   state it explicitly. Every code snippet in the README must compile against
+   the current tree (`g++ -std=c++17 -Iinclude -fsyntax-only` is enough for
+   fragments).
 
 ## Build and Test Workflow
 
