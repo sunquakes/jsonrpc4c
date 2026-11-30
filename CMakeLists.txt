@@ -20,10 +20,25 @@ target_sources(jsonrpc4c PUBLIC
         include/jsonrpc4c/tcp-client-pool.h
         include/jsonrpc4c/discovery.h
         include/jsonrpc4c/string.h
+        include/jsonrpc4c/http.h
+        include/jsonrpc4c/mcp-client.h
+        include/jsonrpc4c/mcp-server.h
+        include/jsonrpc4c/mcp-types.h
+        include/jsonrpc4c/service.h
+        include/jsonrpc4c/streamable-http-client.h
+        include/jsonrpc4c/streamable-http-server.h
+        include/jsonrpc4c/transport.h
+        include/jsonrpc4c/jsonrpc4c.h
         src/json.cc
         src/server/tcp-server.cc
+        src/server/streamable-http-server.cc
         src/client/tcp-client.cc
         src/client/tcp-client-pool.cc
+        src/client/streamable-http-client.cc
+        src/http/http.cc
+        src/mcp/mcp-client.cc
+        src/mcp/mcp-server.cc
+        src/mcp/stdio-transport.cc
         )
 
 target_link_libraries(jsonrpc4c PUBLIC Threads::Threads)
