@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <boost/describe.hpp>
 #include <boost/mp11.hpp>
-#include <boost/json/src.hpp>
+#include <boost/json.hpp>
 #include <boost/type_traits.hpp>
 #include <boost/utility/string_view.hpp>
 #include <stdexcept>

@@ -1,0 +1,1 @@
+/usr/bin/c++ -g CMakeFiles/jsonrpc4c_test.dir/tcp_test.cc.o CMakeFiles/jsonrpc4c_test.dir/boost_test.cc.o CMakeFiles/jsonrpc4c_test.dir/discovery_test.cc.o CMakeFiles/jsonrpc4c_test.dir/sse_test.cc.o -o jsonrpc4c_test  ../lib/libgtest.a ../lib/libgtest_main.a ../libjsonrpc4c.a ../lib/libgtest.a 

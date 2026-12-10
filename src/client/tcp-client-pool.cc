@@ -21,7 +21,7 @@ const int DEFAULT_PORT = 80;
 TcpClientPool::TcpClientPool(std::string address) {
     std::vector<std::string> addressVector = split(address, ',');
     for (const auto &addr: addressVector) {
-        std::vector<std::string> addrVector = split(addr, ',');
+        std::vector<std::string> addrVector = split(addr, ':');
         std::string ip;
         int port;
         ip = addrVector[0];
@@ -67,6 +67,58 @@ TcpClientPool::TcpClientPool(std::string ip, int port) {
  */
 TcpClientPool::TcpClientPool(std::string ip, int port, PoolOption option) : TcpClientPool(ip, port) {
     SetOption(option);
+}
+
+/**
+ * Initialize tcp client pool through a discovery driver;
+ * @param discovery: Service discovery driver
+ * @param serviceName: Service name to resolve
+ */
+TcpClientPool::TcpClientPool(Discovery *discovery, std::string serviceName)
+        : discovery_(discovery), serviceName_(std::move(serviceName)) {
+    Refresh();
+    Init();
+}
+
+TcpClientPool::TcpClientPool(Discovery *discovery, std::string serviceName, PoolOption option)
+        : discovery_(discovery), serviceName_(std::move(serviceName)) {
+    SetOption(option);
+    Refresh();
+    Init();
+}
+
+/**
+ * Resolve the server list from the discovery driver and use it as the
+ * connection target list.
+ */
+void TcpClientPool::Refresh() {
+    if (discovery_ == nullptr) {
+        return;
+    }
+
+    std::string addressList = discovery_->Get(serviceName_);
+    std::vector<TcpAddress> addresses;
+    for (const auto &item: split(addressList, ',')) {
+        if (item.empty()) {
+            continue;
+        }
+        std::string ip = item;
+        int port = DEFAULT_PORT;
+        std::size_t colon = item.rfind(':');
+        if (colon != std::string::npos) {
+            ip = item.substr(0, colon);
+            try {
+                port = std::stoi(item.substr(colon + 1));
+            } catch (...) {
+                port = DEFAULT_PORT;
+            }
+        }
+        addresses.push_back(TcpAddress{ip, port});
+    }
+
+    std::lock_guard<std::mutex> lock(mtx_);
+    addressVector_ = addresses;
+    activeAddressVector_ = addresses;
 }
 
 /**

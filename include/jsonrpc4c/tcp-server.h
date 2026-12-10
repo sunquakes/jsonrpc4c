@@ -1,8 +1,12 @@
 #ifndef JSONRPC4C_TCP_SERVER_H
 #define JSONRPC4C_TCP_SERVER_H
 
+#include <atomic>
 #include <iostream>
+#include <mutex>
+#include <thread>
 #include <unordered_set>
+#include <vector>
 
 #include "server.h"
 #include "properties.h"

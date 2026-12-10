@@ -15,12 +15,18 @@ using namespace jsonrpc4c;
 
 TcpServer::TcpServer(int port) {
     this->port = port;
+    this->serverSocket = -1;
     this->option_ = TcpOption{"\r\n", 1024 * 1024 * 2};
 }
 
 TcpServer::~TcpServer() {
     // Close the server socket
     isClosed_ = true;
+
+    // Wake up the blocking accept() in Start() so that the server loop can exit
+    if (serverSocket >= 0) {
+        shutdown(serverSocket, SHUT_RDWR);
+    }
 
     // Signal all client handlers to stop gracefully
     {
@@ -54,7 +60,7 @@ TcpServer::~TcpServer() {
 
 void TcpServer::Start() {
     // Create the server socket
-    int serverSocket = socket(AF_INET, SOCK_STREAM, 0);
+    serverSocket = socket(AF_INET, SOCK_STREAM, 0);
 
     // Set SO_REUSEADDR option to allow reusing the local address (port)
     int optval = 1;

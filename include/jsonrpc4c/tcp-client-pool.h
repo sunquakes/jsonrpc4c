@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <queue>
+#include <string>
 #include <vector>
 #include <mutex>
 
@@ -24,6 +25,10 @@ namespace jsonrpc4c {
 
         std::mutex mtx_;
 
+        Discovery *discovery_ = nullptr;
+
+        std::string serviceName_;
+
         void SetOption(PoolOption option);
 
         int Create();
@@ -43,9 +48,19 @@ namespace jsonrpc4c {
 
         TcpClientPool(std::string ip, int port, PoolOption option);
 
-        // TcpClientPool(Discovery discovery);
+        /**
+         * Resolve the server list from a discovery driver, e.g. Consul/Nacos/etcd.
+         */
+        TcpClientPool(Discovery *discovery, std::string serviceName);
+
+        TcpClientPool(Discovery *discovery, std::string serviceName, PoolOption option);
 
         // ~TcpClientPool();
+
+        /**
+         * Re-resolve the server list from the discovery driver.
+         */
+        void Refresh();
 
         int Borrow();
 

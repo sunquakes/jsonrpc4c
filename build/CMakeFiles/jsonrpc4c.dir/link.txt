@@ -1,0 +1,2 @@
+/usr/bin/ar qc libjsonrpc4c.a CMakeFiles/jsonrpc4c.dir/src/json.cc.o CMakeFiles/jsonrpc4c.dir/src/http/http.cc.o CMakeFiles/jsonrpc4c.dir/src/discovery/consul.cc.o CMakeFiles/jsonrpc4c.dir/src/discovery/nacos.cc.o CMakeFiles/jsonrpc4c.dir/src/discovery/etcd.cc.o "CMakeFiles/jsonrpc4c.dir/src/server/sse-server.cc.o" "CMakeFiles/jsonrpc4c.dir/src/server/tcp-server.cc.o" "CMakeFiles/jsonrpc4c.dir/src/client/tcp-client.cc.o" "CMakeFiles/jsonrpc4c.dir/src/client/tcp-client-pool.cc.o"
+/usr/bin/ranlib libjsonrpc4c.a

@@ -3,6 +3,7 @@
 
 #include <unistd.h>
 #include <sys/socket.h>
+#include <cstring>
 #include <typeinfo>
 
 #include "client.h"
