@@ -239,6 +239,22 @@ auto typed = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
 int typedSum = typed->Call(&IntRpc::Add, 1, 6); // 7
 ```
 
+- 接口式客户端（一个宏同时声明接口、Stub 与 schema）
+```cpp
+// 每个方法元组为 (返回类型, 方法名, ((参数类型, 参数名), ...))；
+// 无参数方法写 ()。
+JSONRPC4C_INTERFACE(IntRpc,
+                    (int, Add, ((int, a), (int, b))),
+                    (std::string, Greet, ((const std::string &, who))),
+                    (void, Reset, ()))
+
+auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int sum = client->Add(1, 6);             // 7，线上方法为 "IntRpc/Add"
+std::string hi = client->Greet("world"); // "Hello, world!"
+client->Reset();                         // 无参数方法
+```
+调用即普通方法调用，参数与返回类型都在编译期检查，调用处没有方法名字符串、也没有 `<int>`。该宏还会注册使用真实参数名（`a`、`b`，而非 `arg0..argN`）的 MCP 输入 schema。全部由预处理器生成：无构建步骤、无运行时反射，仅需 C++17。
+
 - 基于 Streamable HTTP 的 MCP 客户端
 ```cpp
 jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);

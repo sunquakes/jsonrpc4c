@@ -4,6 +4,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include "jsonrpc4c/mcp-client.h"
 #include "jsonrpc4c/service.h"
@@ -63,9 +64,10 @@ namespace jsonrpc4c {
      * JSONRPC4C_REGISTER; pass one explicitly to override.
      */
     template<class C>
-    std::unique_ptr<TypedClient<C>> NewClient(const std::string &protocol,
-                                              const std::string &address,
-                                              const std::string &service = std::string()) {
+    std::enable_if_t<!detail::HasStub<C>::value, std::unique_ptr<TypedClient<C>>>
+    NewClient(const std::string &protocol,
+              const std::string &address,
+              const std::string &service = std::string()) {
         if (protocol != "streamable-http") {
             throw std::runtime_error("Unsupported protocol: " + protocol);
         }
@@ -74,6 +76,29 @@ namespace jsonrpc4c {
         int port = 0;
         detail::SplitHostPort(address, host, port);
         return std::make_unique<TypedClient<C>>(std::move(host), port, std::move(service));
+    }
+
+    /**
+     * Client for an interface declared with JSONRPC4C_INTERFACE — plain
+     * method calls, no strings and no member pointers:
+     *
+     *   auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+     *   int sum = client->Add(1, 6);
+     *
+     * The service name is the interface class name, and the generated stub is
+     * found through detail::StubFor, so the two overloads never collide.
+     */
+    template<class C>
+    std::enable_if_t<detail::HasStub<C>::value, std::shared_ptr<C>>
+    NewClient(const std::string &protocol, const std::string &address) {
+        if (protocol != "streamable-http") {
+            throw std::runtime_error("Unsupported protocol: " + protocol);
+        }
+
+        std::string host;
+        int port = 0;
+        detail::SplitHostPort(address, host, port);
+        return std::make_shared<detail::StubOf<C>>(std::move(host), port);
     }
 }
 

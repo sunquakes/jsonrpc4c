@@ -25,6 +25,7 @@ target_sources(jsonrpc4c PUBLIC
         include/jsonrpc4c/mcp-server.h
         include/jsonrpc4c/mcp-types.h
         include/jsonrpc4c/service.h
+        include/jsonrpc4c/interface.h
         include/jsonrpc4c/streamable-http-client.h
         include/jsonrpc4c/streamable-http-server.h
         include/jsonrpc4c/transport.h

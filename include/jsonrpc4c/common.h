@@ -3,7 +3,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <initializer_list>
 #include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 #include <boost/describe.hpp>
 #include <boost/json.hpp>
@@ -116,6 +120,63 @@ namespace jsonrpc4c {
     };
 
     namespace detail {
+        template<class T>
+        struct IsVector : std::false_type {
+        };
+        template<class T, class A>
+        struct IsVector<std::vector<T, A>> : std::true_type {
+            using value_type = T;
+        };
+
+        // std::remove_cvref_t arrived in C++20; the project targets C++17.
+        template<class T>
+        using BareType = typename std::remove_cv<typename std::remove_reference<T>::type>::type;
+
+        /**
+         * Map a C++ parameter type to a minimal JSON schema object for
+         * tools/list. Containers become arrays, everything else that is not a
+         * primitive is reported as an object.
+         */
+        template<class T>
+        boost::json::object JsonSchemaType() {
+            if constexpr (std::is_same_v<T, bool>) {
+                return boost::json::object{{"type", "boolean"}};
+            } else if constexpr (std::is_integral_v<T>) {
+                return boost::json::object{{"type", "integer"}};
+            } else if constexpr (std::is_floating_point_v<T>) {
+                return boost::json::object{{"type", "number"}};
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                return boost::json::object{{"type", "string"}};
+            } else if constexpr (IsVector<T>::value) {
+                boost::json::object schema{{"type", "array"}};
+                schema["items"] = JsonSchemaType<typename IsVector<T>::value_type>();
+                return schema;
+            } else {
+                return boost::json::object{{"type", "object"}};
+            }
+        }
+
+        /**
+         * Build the object schema from named entries, marking every entry as
+         * required (the same rule the reflection-based schema uses).
+         */
+        inline boost::json::object NamedSchema(
+                std::initializer_list<std::pair<std::string, boost::json::object>> items) {
+            boost::json::object properties;
+            boost::json::array required;
+            for (const auto &item: items) {
+                properties[item.first] = item.second;
+                required.push_back(boost::json::value(item.first));
+            }
+            boost::json::object schema;
+            schema["type"] = "object";
+            schema["properties"] = std::move(properties);
+            if (!required.empty()) {
+                schema["required"] = std::move(required);
+            }
+            return schema;
+        }
+
         /**
          * Serialize the public data members of a boost::describe-annotated
          * struct to a JSON object.
