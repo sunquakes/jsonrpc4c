@@ -1,9 +1,8 @@
 # AGENTS
 
-This repository is the C++ sibling of [sunquakes/jsonrpc4go](https://github.com/sunquakes/jsonrpc4go).
-When in doubt about intended behavior, consult the Go reference implementation:
-wire format, error codes, dispatch rules, framing and option semantics must stay
-compatible so clients and servers can interoperate across languages.
+A C++17 JSON-RPC 2.0 library with TCP and Streamable HTTP transports plus a
+tools-only MCP server/client. Wire format, error codes and dispatch rules must
+stay stable so existing clients and servers keep interoperating.
 
 ## README Synchronization
 
@@ -57,8 +56,8 @@ prefix) and `CHANGELOG.md` headings match them exactly.
    `git diff <tag>..development -- 'include/*.h' 'src/*.cc'`.
 3. **Apply semantic versioning.**
    - **major** (`x.0.0`): breaking change - a public symbol is removed or
-     renamed, a header changes its include path, or the wire format breaks
-     compatibility with jsonrpc4go.
+     renamed, a header changes its include path, or the wire format changes
+     incompatibly.
    - **minor** (`x.y.0`): backwards-compatible new functionality - a new
      public class, method, or option that users can adopt.
    - **patch** (`x.y.z`): everything else - `fix`, `refactor`, `perf`,

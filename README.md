@@ -1,7 +1,7 @@
 English | [🇨🇳中文](README_ZH.md)
 # jsonrpc4c
 
-> A high-performance [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation in C++17. This is the C++ sibling of [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go): the wire format, method dispatch (`Service/Method`), hooks, rate limiting, batch calls, notifications, TCP framing and client-side load-balancing all follow the Go reference implementation, so a `jsonrpc4c` client talks to a `jsonrpc4go` server and vice versa.
+> A high-performance [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation in C++17. It provides TCP and **Streamable HTTP** transports with method dispatch (`Service/Method`), hooks, rate limiting, batch calls, notifications, TCP framing and client-side load-balancing.
 
 JSON-RPC 2.0 is the wire protocol that powers **[MCP (Model Context Protocol)](https://modelcontextprotocol.io/)** — the standard interface between LLMs and external tools / data sources. `jsonrpc4c` speaks this protocol natively over TCP and **Streamable HTTP**, and ships a tools-only MCP server/client plus a reflection-based typed client, so C++ services can expose their functions as tools that any JSON-RPC (or MCP) client can call.
 
@@ -140,15 +140,6 @@ server.Register("IntRpc")
     .Method("Add", std::function<int(int, int)>([](int a, int b) { return a + b; }));
 ```
 
-## 🔌 Interoperability with jsonrpc4go
-The TCP framing (default `\r\n` package delimiter), request/response envelopes and error codes are identical to [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go):
-
-```cpp
-// A jsonrpc4c client against a jsonrpc4go server — no changes needed.
-jsonrpc4c::TcpClient client("IntRpc", "127.0.0.1:3232");
-auto [sum, err] = client.Call<int>("Add", 1, 6);
-```
-
 ## 🤖 Use as an MCP framework
 Registering a service publishes every public method as an [MCP](https://modelcontextprotocol.io) tool named `ServiceName_MethodName`, with an `inputSchema` generated from the signature (parameters are `arg0..argN`; C++ cannot reflect parameter names).
 
@@ -260,7 +251,7 @@ auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
 ```
 
 ## 🗺️ Roadmap
-`jsonrpc4c` mirrors the TCP transport of jsonrpc4go and adds a Streamable HTTP transport plus an MCP server/client. Service discovery, an rpcgen-style typed client generator and SSE streaming responses are not ported yet.
+`jsonrpc4c` supports TCP and Streamable HTTP transports plus an MCP server/client. Service discovery, an rpcgen-style typed client generator and SSE streaming responses are not included yet.
 
 ## 📄 License
 Source code in `jsonrpc4c` is available under the [Apache-2.0 license](/LICENSE).
