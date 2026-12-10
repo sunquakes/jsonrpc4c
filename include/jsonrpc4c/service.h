@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "jsonrpc4c/common.h"
+#include "jsonrpc4c/interface.h"
 #include "jsonrpc4c/mcp-types.h"
 #include "jsonrpc4c/streamable-http-client.h"
 
@@ -23,39 +24,9 @@ namespace jsonrpc4c {
     namespace json = boost::json;
 
     namespace detail {
-        template<class T>
-        struct IsVector : std::false_type {
-        };
-        template<class T, class A>
-        struct IsVector<std::vector<T, A>> : std::true_type {
-            using value_type = T;
-        };
-
-        // std::remove_cvref_t arrived in C++20; the project targets C++17.
-        template<class T>
-        using BareType = typename std::remove_cv<typename std::remove_reference<T>::type>::type;
-
-        template<class T>
-        json::object JsonSchemaType() {
-            if constexpr (std::is_same_v<T, bool>) {
-                return json::object{{"type", "boolean"}};
-            } else if constexpr (std::is_integral_v<T>) {
-                return json::object{{"type", "integer"}};
-            } else if constexpr (std::is_floating_point_v<T>) {
-                return json::object{{"type", "number"}};
-            } else if constexpr (std::is_same_v<T, std::string>) {
-                return json::object{{"type", "string"}};
-            } else if constexpr (IsVector<T>::value) {
-                json::object schema{{"type", "array"}};
-                schema["items"] = JsonSchemaType<typename IsVector<T>::value_type>();
-                return schema;
-            } else {
-                return json::object{{"type", "object"}};
-            }
-        }
-
         // C++ cannot reflect parameter names, so they become arg0..argN, the
-        // same convention the Go implementation uses.
+        // same convention the Go implementation uses. JSONRPC4C_INTERFACE
+        // restores the real names through SchemaOverrides().
         template<class... A, std::size_t... I>
         json::object BuildInputSchema(std::index_sequence<I...>) {
             json::object properties;
@@ -175,6 +146,14 @@ namespace jsonrpc4c {
             boost::mp11::mp_for_each<Members>([this](auto descriptor) {
                 this->methods_.push_back(this->MakeMethod(descriptor.name, descriptor.pointer));
             });
+
+            // JSONRPC4C_INTERFACE knows the real parameter names; use them in
+            // tools/list when the interface was declared with the macro.
+            for (ServiceMethod &method: methods_) {
+                if (const json::object *schema = detail::FindSchemaOverride(name_ + "/" + method.name)) {
+                    method.inputSchema = *schema;
+                }
+            }
         }
 
         const std::string &Name() const override {

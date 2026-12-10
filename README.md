@@ -240,6 +240,22 @@ auto typed = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
 int typedSum = typed->Call(&IntRpc::Add, 1, 6); // 7
 ```
 
+- Interface client (one macro declares the interface, the stub and the schema)
+```cpp
+// Each method tuple is (return type, method name, ((param type, param name), ...));
+// use () for a method without parameters.
+JSONRPC4C_INTERFACE(IntRpc,
+                    (int, Add, ((int, a), (int, b))),
+                    (std::string, Greet, ((const std::string &, who))),
+                    (void, Reset, ()))
+
+auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int sum = client->Add(1, 6);             // 7, wire method "IntRpc/Add"
+std::string hi = client->Greet("world"); // "Hello, world!"
+client->Reset();                         // no-argument method
+```
+Calls use plain method syntax; argument and return types are checked at compile time, with no method-name strings and no `<int>` at the call site. The macro also registers an MCP input schema that uses the declared parameter names (`a`, `b`) instead of `arg0..argN`. This is pure preprocessor generation: no build step, no runtime reflection, C++17 only.
+
 - MCP client over Streamable HTTP
 ```cpp
 jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
