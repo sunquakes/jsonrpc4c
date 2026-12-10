@@ -2,7 +2,7 @@
 
 Thank you for considering contributing to jsonrpc4c! We welcome contributions from everyone, and we appreciate your efforts to make this project better.
 
-jsonrpc4c is the C++ sibling of [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go). Changes should keep the wire protocol, error codes and feature semantics aligned with the Go reference implementation unless there is a strong reason not to.
+`jsonrpc4c` is a C++17 JSON-RPC 2.0 library. Changes should preserve the wire protocol, error codes and feature semantics, and any behavioral change must be documented.
 
 ## Code of Conduct
 
@@ -20,7 +20,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 - Use a clear and descriptive title
 - Provide a step-by-step description of the suggested enhancement
 - Explain why this enhancement would be useful
-- If the feature exists in jsonrpc4go, link the corresponding file or release
+- If a similar implementation already provides the feature, link the corresponding file or release
 
 ### Pull Requests
 - Fork the repository and create your branch from `development`
@@ -54,4 +54,4 @@ All submissions require review by project maintainers. When you submit a pull re
 When contributing code, please consider:
 - Validate and bound all network input (package length limits, JSON parse errors)
 - Never log or propagate raw untrusted payloads beyond the protocol layer
-- Keep the framing and dispatch rules compatible with jsonrpc4go
+- Keep the framing and dispatch rules backward compatible

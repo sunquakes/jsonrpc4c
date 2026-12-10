@@ -1,7 +1,7 @@
 [English](README.md) | 中文
 # jsonrpc4c
 
-> 基于 C++17 的高性能 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现。本项目是 [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go) 的 C++ 姊妹实现：线格式、方法分发（`Service/Method`）、钩子、限流、批量调用、通知、TCP 分包以及客户端负载均衡均参照 Go 版实现，因此 `jsonrpc4c` 客户端可以直接调用 `jsonrpc4go` 服务端，反之亦然。
+> 基于 C++17 的高性能 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现，提供 TCP 与 **Streamable HTTP** 两种传输，支持方法分发（`Service/Method`）、钩子、限流、批量调用、通知、TCP 分包以及客户端负载均衡。
 
 JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprotocol.io/)** 所采用的线协议——即大模型与外部工具/数据源之间的标准接口。`jsonrpc4c` 原生支持通过 TCP 与 **Streamable HTTP** 使用该协议，并内置仅工具（tools-only）的 MCP 服务端/客户端以及基于反射的类型安全客户端，可以让 C++ 服务把函数暴露为任何 JSON-RPC（或 MCP）客户端可调用的工具。
 
@@ -139,15 +139,6 @@ server.Register("IntRpc")
     .Method("Add", std::function<int(int, int)>([](int a, int b) { return a + b; }));
 ```
 
-## 🔌 与 jsonrpc4go 互操作
-TCP 分包（默认 `\r\n` 分隔符）、请求/响应信封与错误码均与 [jsonrpc4go](https://github.com/sunquakes/jsonrpc4go) 完全一致：
-
-```cpp
-// jsonrpc4c 客户端直接调用 jsonrpc4go 服务端——无需任何改动。
-jsonrpc4c::TcpClient client("IntRpc", "127.0.0.1:3232");
-auto [sum, err] = client.Call<int>("Add", 1, 6);
-```
-
 ## 🤖 作为 MCP 框架使用
 注册服务后，其每个公有方法都会成为一个名为 `ServiceName_MethodName` 的 [MCP](https://modelcontextprotocol.io) 工具，`inputSchema` 由方法签名自动生成（参数名为 `arg0..argN`，C++ 无法反射参数名）。
 
@@ -259,7 +250,7 @@ auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
 ```
 
 ## 🗺️ 路线图
-`jsonrpc4c` 在对齐 jsonrpc4go 的 TCP 传输基础上，新增了 Streamable HTTP 传输与 MCP 服务端/客户端。服务注册发现、rpcgen 式类型安全客户端生成器与 SSE 流式响应尚未移植。
+`jsonrpc4c` 目前支持 TCP 与 Streamable HTTP 传输，并提供 MCP 服务端/客户端。服务注册发现、rpcgen 式类型安全客户端生成器与 SSE 流式响应尚未实现。
 
 ## 📄 许可证
 `jsonrpc4c` 源码基于 [Apache-2.0 许可证](/LICENSE) 开源。
