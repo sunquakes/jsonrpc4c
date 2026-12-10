@@ -256,6 +256,35 @@ client->Reset();                         // no-argument method
 ```
 Calls use plain method syntax; argument and return types are checked at compile time, with no method-name strings and no `<int>` at the call site. The macro also registers an MCP input schema that uses the declared parameter names (`a`, `b`) instead of `arg0..argN`. This is pure preprocessor generation: no build step, no runtime reflection, C++17 only.
 
+- Client generator (`rpcgen`, no macros)
+Describe the service in JSON (`IntRpc.json`):
+```json
+{
+  "service": "IntRpc",
+  "methods": [
+    {"name": "Add", "return": "int",
+     "params": [{"type": "int", "name": "a"}, {"type": "int", "name": "b"}]},
+    {"name": "Greet", "return": "std::string",
+     "params": [{"type": "const std::string &", "name": "who"}]},
+    {"name": "Reset", "return": "void", "params": []}
+  ]
+}
+```
+Generate the client header (the `rpcgen` executable is part of the build):
+```sh
+cmake --build build --target rpcgen
+./build/rpcgen IntRpc.json IntRpc_client.h
+```
+```cpp
+#include "IntRpc_client.h"
+
+auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int sum = client->Add(1, 6);             // 7, wire method "IntRpc/Add"
+std::string hi = client->Greet("world"); // "Hello, world!"
+client->Reset();                         // no-argument method
+```
+The generated header contains the abstract interface, the stub picked up by `NewClient<IntRpc>`, and the MCP schema with the declared parameter names, so it behaves exactly like `JSONRPC4C_INTERFACE` without using any macro. Unknown keys, invalid identifiers and duplicate method or parameter names are rejected at generation time.
+
 - MCP client over Streamable HTTP
 ```cpp
 jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
@@ -267,7 +296,7 @@ auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
 ```
 
 ## 🗺️ Roadmap
-`jsonrpc4c` supports TCP and Streamable HTTP transports plus an MCP server/client. Service discovery, an rpcgen-style typed client generator and SSE streaming responses are not included yet.
+`jsonrpc4c` supports TCP and Streamable HTTP transports plus an MCP server/client. Service discovery and SSE streaming responses are not included yet.
 
 ## 📄 License
 Source code in `jsonrpc4c` is available under the [Apache-2.0 license](/LICENSE).

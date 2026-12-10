@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -175,6 +176,23 @@ namespace jsonrpc4c {
                 schema["required"] = std::move(required);
             }
             return schema;
+        }
+
+        /**
+         * Input schemas that carry the real parameter names, keyed by
+         * "Service/Method". Filled by JSONRPC4C_INTERFACE and by headers
+         * emitted by rpcgen; ToolService prefers them over the arg0..argN
+         * reflection schema.
+         */
+        inline std::map<std::string, boost::json::object> &SchemaOverrides() {
+            static std::map<std::string, boost::json::object> overrides;
+            return overrides;
+        }
+
+        inline const boost::json::object *FindSchemaOverride(const std::string &name) {
+            std::map<std::string, boost::json::object> &overrides = SchemaOverrides();
+            auto iterator = overrides.find(name);
+            return iterator == overrides.end() ? nullptr : &iterator->second;
         }
 
         /**

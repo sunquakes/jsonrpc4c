@@ -255,6 +255,35 @@ client->Reset();                         // 无参数方法
 ```
 调用即普通方法调用，参数与返回类型都在编译期检查，调用处没有方法名字符串、也没有 `<int>`。该宏还会注册使用真实参数名（`a`、`b`，而非 `arg0..argN`）的 MCP 输入 schema。全部由预处理器生成：无构建步骤、无运行时反射，仅需 C++17。
 
+- 客户端生成器（`rpcgen`，不使用宏）
+用 JSON 描述服务（`IntRpc.json`）：
+```json
+{
+  "service": "IntRpc",
+  "methods": [
+    {"name": "Add", "return": "int",
+     "params": [{"type": "int", "name": "a"}, {"type": "int", "name": "b"}]},
+    {"name": "Greet", "return": "std::string",
+     "params": [{"type": "const std::string &", "name": "who"}]},
+    {"name": "Reset", "return": "void", "params": []}
+  ]
+}
+```
+生成客户端头文件（`rpcgen` 可执行文件随构建产生）：
+```sh
+cmake --build build --target rpcgen
+./build/rpcgen IntRpc.json IntRpc_client.h
+```
+```cpp
+#include "IntRpc_client.h"
+
+auto client = jsonrpc4c::NewClient<IntRpc>("streamable-http", "localhost:3200");
+int sum = client->Add(1, 6);             // 7，线上方法为 "IntRpc/Add"
+std::string hi = client->Greet("world"); // "Hello, world!"
+client->Reset();                         // 无参数方法
+```
+生成的头文件包含抽象接口、被 `NewClient<IntRpc>` 自动发现的 Stub 以及使用真实参数名的 MCP schema，行为与 `JSONRPC4C_INTERFACE` 一致但不使用任何宏。未知字段、非法标识符以及重复的方法名或参数名会在生成阶段报错。
+
 - 基于 Streamable HTTP 的 MCP 客户端
 ```cpp
 jsonrpc4c::StreamableHttpTransport transport("localhost", 3200);
@@ -266,7 +295,7 @@ auto result = client.CallTool("IntRpc_Add", {{"arg0", 2}, {"arg1", 3}});
 ```
 
 ## 🗺️ 路线图
-`jsonrpc4c` 目前支持 TCP 与 Streamable HTTP 传输，并提供 MCP 服务端/客户端。服务注册发现、rpcgen 式类型安全客户端生成器与 SSE 流式响应尚未实现。
+`jsonrpc4c` 目前支持 TCP 与 Streamable HTTP 传输，并提供 MCP 服务端/客户端。服务注册发现与 SSE 流式响应尚未实现。
 
 ## 📄 许可证
 `jsonrpc4c` 源码基于 [Apache-2.0 许可证](/LICENSE) 开源。

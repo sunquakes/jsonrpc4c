@@ -49,5 +49,9 @@ set(jsonrpc4c_build_include_dirs
         "${CMAKE_CURRENT_SOURCE_DIR}")
 include_directories(${jsonrpc4c_build_include_dirs})
 
+# rpcgen: build-time generator for typed clients (tools/rpcgen.cc).
+add_executable(rpcgen tools/rpcgen.cc)
+target_link_libraries(rpcgen PRIVATE jsonrpc4c)
+
 add_subdirectory(examples)
 add_subdirectory(test)

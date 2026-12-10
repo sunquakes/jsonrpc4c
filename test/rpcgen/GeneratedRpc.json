@@ -1,0 +1,25 @@
+{
+  "service": "GeneratedRpc",
+  "methods": [
+    {
+      "name": "Add",
+      "return": "int",
+      "params": [
+        {"type": "int", "name": "a"},
+        {"type": "int", "name": "b"}
+      ]
+    },
+    {
+      "name": "Greet",
+      "return": "std::string",
+      "params": [
+        {"type": "const std::string &", "name": "who"}
+      ]
+    },
+    {
+      "name": "Reset",
+      "return": "void",
+      "params": []
+    }
+  ]
+}
