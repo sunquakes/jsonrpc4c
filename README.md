@@ -1,7 +1,7 @@
 English | [🇨🇳中文](README_ZH.md)
 # jsonrpc4c
 
-> A high-performance [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation in C++17. It provides TCP and **Streamable HTTP** transports with method dispatch (`Service/Method`), hooks, rate limiting, batch calls, notifications, TCP framing and client-side load-balancing.
+> A high-performance [JSON-RPC 2.0](https://www.jsonrpc.org/specification) implementation in C++17. It provides TCP and **Streamable HTTP** transports with method dispatch (`Service/Method`), rate limiting, batch calls, notifications, TCP framing and client-side load-balancing.
 
 JSON-RPC 2.0 is the wire protocol that powers **[MCP (Model Context Protocol)](https://modelcontextprotocol.io/)** — the standard interface between LLMs and external tools / data sources. `jsonrpc4c` speaks this protocol natively over TCP and **Streamable HTTP**, and ships a tools-only MCP server/client plus a reflection-based typed client, so C++ services can expose their functions as tools that any JSON-RPC (or MCP) client can call.
 
@@ -74,21 +74,6 @@ JSONRPC4C_REGISTER(IntRpc, (Add2))
 
 // client
 auto [res, err] = client.Call<Result>("Add2", 2, 3); // res.sum == 5
-```
-
-- Hooks (add the following code before `server.Start()`)
-```cpp
-// Set the hook function of before method execution; returning a non-empty
-// string aborts the request with a custom error (-32000) carrying it.
-server.SetBeforeFunc([](const boost::json::value& id, const std::string& method,
-                        const boost::json::value& params) -> std::string {
-    return method == "Add" ? "Custom Error" : "";
-});
-// Set the hook function of after method execution
-server.SetAfterFunc([](const boost::json::value& id, const std::string& method,
-                       const boost::json::value& result) -> std::string {
-    return "";
-});
 ```
 
 - Rate limit (add the following code before `server.Start()`)

@@ -1,7 +1,7 @@
 [English](README.md) | 中文
 # jsonrpc4c
 
-> 基于 C++17 的高性能 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现，提供 TCP 与 **Streamable HTTP** 两种传输，支持方法分发（`Service/Method`）、钩子、限流、批量调用、通知、TCP 分包以及客户端负载均衡。
+> 基于 C++17 的高性能 [JSON-RPC 2.0](https://www.jsonrpc.org/specification) 实现，提供 TCP 与 **Streamable HTTP** 两种传输，支持方法分发（`Service/Method`）、限流、批量调用、通知、TCP 分包以及客户端负载均衡。
 
 JSON-RPC 2.0 正是 **[MCP（Model Context Protocol）](https://modelcontextprotocol.io/)** 所采用的线协议——即大模型与外部工具/数据源之间的标准接口。`jsonrpc4c` 原生支持通过 TCP 与 **Streamable HTTP** 使用该协议，并内置仅工具（tools-only）的 MCP 服务端/客户端以及基于反射的类型安全客户端，可以让 C++ 服务把函数暴露为任何 JSON-RPC（或 MCP）客户端可调用的工具。
 
@@ -74,20 +74,6 @@ JSONRPC4C_REGISTER(IntRpc, (Add2))
 
 // 客户端
 auto [res, err] = client.Call<Result>("Add2", 2, 3); // res.sum == 5
-```
-
-- 钩子（在 `server.Start()` 之前添加以下代码）
-```cpp
-// 方法执行前的钩子；返回非空字符串将以自定义错误（-32000）中断执行并返回该消息
-server.SetBeforeFunc([](const boost::json::value& id, const std::string& method,
-                        const boost::json::value& params) -> std::string {
-    return method == "Add" ? "Custom Error" : "";
-});
-// 方法执行后的钩子
-server.SetAfterFunc([](const boost::json::value& id, const std::string& method,
-                       const boost::json::value& result) -> std::string {
-    return "";
-});
 ```
 
 - 限流（在 `server.Start()` 之前添加以下代码）

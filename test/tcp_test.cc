@@ -172,27 +172,6 @@ TEST(TcpTestSuite, BindTest) {
     start.join();
 }
 
-TEST(TcpTestSuite, HookTest) {
-    IntRpc svc;
-    TcpServer server(19004);
-    server.Register("IntRpc", &svc);
-    server.SetBeforeFunc([](const boost::json::value&, const std::string& method, const boost::json::value&) {
-        return method == "Add" ? std::string("blocked") : std::string();
-    });
-    std::thread start(&TcpServer::Start, &server);
-    WaitForServer(19004);
-
-    TcpClient client("IntRpc", "127.0.0.1:19004");
-    auto [v, err] = client.Call<int>("Add", 1, 2);
-    ASSERT_EQ(err, "blocked");
-    auto [res2, err2] = client.Call<Result>("Add2", 1, 2);
-    ASSERT_EQ(err2, "");
-    ASSERT_EQ(res2.sum, 3);
-
-    server.Stop();
-    start.join();
-}
-
 TEST(TcpTestSuite, RateLimitTest) {
     IntRpc svc;
     TcpServer server(19005);

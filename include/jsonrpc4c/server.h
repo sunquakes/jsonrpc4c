@@ -23,16 +23,6 @@ namespace jsonrpc4c {
     using MethodHandler = std::function<boost::json::value(const boost::json::array&)>;
 
     /**
-     * Hook callbacks, mirroring jsonrpc4go common.Hooks. Returning a
-     * non-empty string aborts the request with a custom error carrying
-     * that message. `id` is json::null for notifications.
-     */
-    using BeforeFunc = std::function<std::string(const boost::json::value& id, const std::string& method,
-                                                 const boost::json::value& params)>;
-    using AfterFunc = std::function<std::string(const boost::json::value& id, const std::string& method,
-                                                const boost::json::value& result)>;
-
-    /**
      * A registered service: a name plus its method table, like
      * jsonrpc4go common.Service.
      */
@@ -148,10 +138,6 @@ namespace jsonrpc4c {
 
         std::unordered_map<std::string, std::shared_ptr<Service>> services_;
 
-        BeforeFunc before_;
-
-        AfterFunc after_;
-
         std::unique_ptr<RateLimiter> limiter_;
 
         std::mutex mtx_;
@@ -195,16 +181,6 @@ namespace jsonrpc4c {
                 }
             });
         }
-
-        /**
-         * Set the hook function executed before method invocation.
-         */
-        void SetBeforeFunc(BeforeFunc fn) { before_ = std::move(fn); }
-
-        /**
-         * Set the hook function executed after method invocation.
-         */
-        void SetAfterFunc(AfterFunc fn) { after_ = std::move(fn); }
 
         /**
          * Enable rate limiting: `rate` requests per second with a maximum
@@ -282,13 +258,6 @@ namespace jsonrpc4c {
             params = req.at("params").as_array();
         }
 
-        if (before_) {
-            std::string err = before_(id, mName, req.contains("params") ? req.at("params") : boost::json::value(nullptr));
-            if (!err.empty()) {
-                return BuildCustomError(id, err);
-            }
-        }
-
         boost::json::value result;
         try {
             result = it->second(params);
@@ -300,12 +269,6 @@ namespace jsonrpc4c {
             return BuildError(id, InternalError);
         }
 
-        if (after_) {
-            std::string err = after_(id, mName, result);
-            if (!err.empty()) {
-                return BuildCustomError(id, err);
-            }
-        }
         return BuildSuccess(id, result);
     }
 
